@@ -1,4 +1,3 @@
-yaml
 name: Gerar app
 on:
   push:
