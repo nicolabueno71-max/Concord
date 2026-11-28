@@ -1,0 +1,22 @@
+yaml
+name: Gerar app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+        working-directory: app
+      - run: npx electron-builder --win nsis --publish never
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SalaDosAmigos-Windows
+          path: app/dist/*.exe
