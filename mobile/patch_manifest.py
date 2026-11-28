@@ -169,3 +169,18 @@ public class MainActivity extends BridgeActivity {
 for name, src in (("KlapService.java", SERVICE), ("KlapPlugin.java", PLUGIN), ("MainActivity.java", ACTIVITY)):
     open(os.path.join(base, name), "w", encoding="utf-8").write(src.replace("__PKG__", PKG))
 print("android ok:", PKG)
+
+# ---- ícones do app (K branco em caixa roxa) ----
+import shutil
+res = "android/app/src/main/res"
+for d in ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]:
+    out = os.path.join(res, "mipmap-" + d)
+    os.makedirs(out, exist_ok=True)
+    for f in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+        src = os.path.join("icons", d, f)
+        if os.path.exists(src):
+            shutil.copyfile(src, os.path.join(out, f))
+os.makedirs(os.path.join(res, "values"), exist_ok=True)
+open(os.path.join(res, "values", "ic_launcher_background.xml"), "w", encoding="utf-8").write(
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#6757F0</color>\n</resources>\n')
+print("icones android ok")

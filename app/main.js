@@ -88,9 +88,15 @@ ipcMain.handle("start-server", async () => {
   if (t.url) clipboard.writeText(t.url);
   return { ok: true, ips, url: t.url, tunnelError: t.error, token: hostToken };
 });
+// Mantém a transmissão fluida mesmo com a janela do Klap coberta por um jogo
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+app.commandLine.appendSwitch("ignore-gpu-blocklist");
 function createWindow() {
-  const win = new BrowserWindow({ width: 1180, height: 760, title: "Klap", autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, preload: path.join(__dirname, "preload.js") } });
+  const win = new BrowserWindow({ width: 1180, height: 760, title: "Klap",
+    icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true,
+    webPreferences: { backgroundThrottling: false, contextIsolation: true, preload: path.join(__dirname, "preload.js") } });
   session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(["media", "display-capture", "fullscreen"].includes(p)));
   session.defaultSession.setDisplayMediaRequestHandler(async (req, callback) => {
     try {
