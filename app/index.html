@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Sala dos Amigos</title>
+<style>
+:root{--bg:#1b1f2a;--side:#141720;--pan:#232838;--ink:#e6e9f2;--mute:#8d96ab;--acc:#5b7cff;--ok:#3fbf8f;--bad:#e5645a;--line:#2d3448}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+[hidden]{display:none!important}
+button{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:var(--acc);color:#fff;cursor:pointer}
+button.g{background:var(--pan);color:var(--ink)}button.on{background:var(--bad)}
+input{font:inherit;background:var(--side);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:9px 11px;width:100%}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#login{height:100%;display:grid;place-items:center}
+#login form{width:min(380px,92vw);background:var(--pan);padding:26px;border-radius:12px;display:grid;gap:12px}
+#login h1{margin:0;font-size:1.6rem}#err{color:var(--bad);font-size:.9rem;min-height:1.2em}
+#app{height:100%;display:grid;grid-template-columns:250px 1fr}
+aside{background:var(--side);display:flex;flex-direction:column;border-right:1px solid var(--line)}
+aside header{padding:16px;font-weight:700;border-bottom:1px solid var(--line)}
+.lists{flex:1;overflow:auto;padding:8px}
+.sec{color:var(--mute);font-size:.8rem;margin:12px 8px 4px}
+.ch{padding:6px 10px;border-radius:6px;cursor:pointer}.ch:hover{background:var(--pan)}.ch.sel{background:var(--pan);font-weight:600}
+.vu{margin:0 0 4px 22px;font-size:.88rem;color:var(--mute);display:flex;gap:6px}
+.live{color:#fff;background:var(--bad);border-radius:4px;padding:0 5px;font-size:.72rem}
+footer{padding:10px;border-top:1px solid var(--line);display:grid;gap:6px}
+#vinfo{font-size:.85rem;color:var(--ok)}
+main{display:flex;flex-direction:column;min-width:0;height:100%}
+#stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px;padding:8px;max-height:55%;overflow:auto}
+#stage:empty{display:none}
+.tile{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:16/9}
+.tile video{width:100%;height:100%;object-fit:contain}
+.tile span{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.65);padding:2px 8px;border-radius:99px;font-size:.8rem}
+#title{padding:12px 16px;font-weight:700;border-bottom:1px solid var(--line)}
+#msgs{flex:1;overflow:auto;padding:12px 16px}
+.m{margin-bottom:10px;overflow-wrap:anywhere}.m b{margin-right:8px}.m small{color:var(--mute)}
+#send{display:flex;gap:8px;padding:12px 16px}
+</style></head><body>
+<div id="login"><form id="lf">
+  <h1>Sala dos Amigos</h1>
+  <label>Seu nome<input id="nm" maxlength="24" required></label>
+  <label>Endereço de quem criou o servidor<input id="url" placeholder="ex: 192.168.0.10" required></label>
+  <div id="err"></div><button>Entrar</button><button type="button" class="g" id="bHost">Criar servidor neste PC</button></form></div>
+<div id="app" hidden>
+  <aside><header>Sala dos Amigos</header>
+    <div class="lists"><div class="sec">Canais de texto</div><div id="tl"></div>
+    <div class="sec">Canais de voz</div><div id="vl"></div></div>
+    <footer><div id="vinfo"></div>
+      <button class="g" id="bMute" hidden>Mutar microfone</button>
+      <button class="g" id="bShare" hidden>Compartilhar tela</button>
+      <button class="g" id="bLeave" hidden>Sair da voz</button></footer></aside>
+  <main><div id="stage"></div><div id="title"></div><div id="msgs"></div>
+    <form id="send"><input id="txt" autocomplete="off" placeholder="Escreva uma mensagem"><button>Enviar</button></form></main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}];
+let ws,myId,myName,textCh=[],voiceCh=[],curText="geral",curVoice=null,voice={},hist={},peers={},mic=null,screen=null,tiles={};
+$("nm").value=localStorage.nm||"";$("url").value=localStorage.url||"";
+const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
+
+$("lf").onsubmit=e=>{e.preventDefault();
+  myName=$("nm").value.trim();let u=$("url").value.trim().replace(/^https?:\/\//,m=>m==="https://"?"wss://":"ws://");
+  if(!/^wss?:/.test(u)){const local=/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?$/i.test(u);
+    u=(local?"ws://":"wss://")+u;if(local&&!/:\d+$/.test(u))u+=":3000";}
+  localStorage.nm=myName;localStorage.url=$("url").value.trim();$("err").textContent="Conectando…";
+  ws=new WebSocket(u);
+  ws.onopen=()=>send({t:"join",name:myName});
+  ws.onmessage=e=>handle(JSON.parse(e.data));
+  ws.onerror=()=>$("err").textContent="Não consegui conectar. Confira o endereço (o servidor gratuito pode levar 1 minuto para acordar).";
+  ws.onclose=()=>{if(myId){alert("Conexão perdida.");location.reload();}};
+};
+
+$("bHost").onclick=async()=>{
+  if(!$("nm").checkValidity()){$("nm").reportValidity();return;}
+  const r=await window.host.start();
+  if(!r.ok){$("err").textContent="Não consegui criar o servidor: "+r.error;return;}
+  alert("Servidor criado!\n\nPasse este endereço para os amigos digitarem no app:\n"+r.ips.join("\n")+"\n\nSe o Windows pedir, permita o acesso na rede.");
+  $("url").value="localhost";$("lf").requestSubmit();
+};
+
+function handle(m){
+  if(m.t==="welcome"){myId=m.id;textCh=m.text;voiceCh=m.voiceCh;hist=m.history;voice=m.voice;
+    $("login").hidden=true;$("app").hidden=false;renderLists();renderMsgs();}
+  else if(m.t==="chat"){(hist[m.msg.ch]=hist[m.msg.ch]||[]).push(m.msg);if(m.msg.ch===curText)renderMsgs();}
+  else if(m.t==="voice"){voice=m.voice;syncPeers();renderLists();renderStage();}
+  else if(m.t==="vpeers"){m.ids.forEach(id=>makePeer(id,true));}
+  else if(m.t==="signal"){onSignal(m.from,m.data);}
+}
+
+function renderLists(){
+  $("tl").innerHTML="";textCh.forEach(c=>{const d=document.createElement("div");d.className="ch"+(c===curText?" sel":"");
+    d.textContent="# "+c;d.onclick=()=>{curText=c;renderLists();renderMsgs();};$("tl").appendChild(d);});
+  $("vl").innerHTML="";voiceCh.forEach(c=>{const d=document.createElement("div");d.className="ch"+(c===curVoice?" sel":"");
+    d.textContent="🔊 "+c;d.onclick=()=>joinVoice(c);$("vl").appendChild(d);
+    (voice[c]||[]).forEach(u=>{const x=document.createElement("div");x.className="vu";
+      x.append(u.name+(u.id===myId?" (você)":""));if(u.sharing){const l=document.createElement("span");l.className="live";l.textContent="TELA";x.append(l);}
+      $("vl").appendChild(x);});});
+}
+function renderMsgs(){
+  $("title").textContent="# "+curText;const box=$("msgs");box.innerHTML="";
+  (hist[curText]||[]).forEach(m=>{const d=document.createElement("div");d.className="m";
+    const b=document.createElement("b");b.textContent=m.name;const s=document.createElement("small");
+    s.textContent=new Date(m.ts).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+    const t=document.createElement("div");t.textContent=m.text;d.append(b,s,t);box.appendChild(d);});
+  box.scrollTop=box.scrollHeight;
+}
+$("send").onsubmit=e=>{e.preventDefault();const t=$("txt").value;if(t.trim())send({t:"chat",ch:curText,text:t});$("txt").value="";};
+
+/* ---- voz ---- */
+async function joinVoice(ch){
+  if(curVoice===ch)return;if(curVoice)leaveVoice();
+  try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});}
+  catch(e){alert("Sem acesso ao microfone. Você vai poder ouvir, mas não falar.");mic=null;}
+  curVoice=ch;send({t:"vjoin",ch});
+  $("vinfo").textContent="Conectado em "+ch;["bMute","bShare","bLeave"].forEach(i=>$(i).hidden=false);renderLists();
+}
+function leaveVoice(){
+  Object.keys(peers).forEach(closePeer);stopShare(true);
+  if(mic){mic.getTracks().forEach(t=>t.stop());mic=null;}
+  curVoice=null;send({t:"vleave"});$("vinfo").textContent="";["bMute","bShare","bLeave"].forEach(i=>$(i).hidden=true);
+  $("bMute").textContent="Mutar microfone";renderStage();renderLists();
+}
+$("bLeave").onclick=leaveVoice;
+$("bMute").onclick=()=>{if(!mic)return;const t=mic.getAudioTracks()[0];t.enabled=!t.enabled;
+  $("bMute").textContent=t.enabled?"Mutar microfone":"Desmutar microfone";$("bMute").classList.toggle("on",!t.enabled);};
+$("bShare").onclick=async()=>{
+  if(screen)return stopShare();
+  try{screen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30}});}catch(e){screen=null;return;}
+  const tr=screen.getVideoTracks()[0];tr.onended=()=>stopShare();
+  Object.values(peers).forEach(p=>p.vS&&p.vS.replaceTrack(tr));
+  send({t:"share",on:true});$("bShare").textContent="Parar de compartilhar";$("bShare").classList.add("on");renderStage();
+};
+function stopShare(silent){
+  if(!screen)return;screen.getTracks().forEach(t=>t.stop());screen=null;
+  Object.values(peers).forEach(p=>p.vS&&p.vS.replaceTrack(null));
+  if(!silent)send({t:"share",on:false});$("bShare").textContent="Compartilhar tela";$("bShare").classList.remove("on");renderStage();
+}
+
+function syncPeers(){
+  if(!curVoice){return;}
+  const ids=(voice[curVoice]||[]).map(u=>u.id);
+  Object.keys(peers).forEach(id=>{if(!ids.includes(id))closePeer(id);});
+}
+function makePeer(id,initiator){
+  if(peers[id])return peers[id];
+  const pc=new RTCPeerConnection({iceServers:ICE});
+  const p=peers[id]={id,pc,q:Promise.resolve(),audio:new Audio(),vstream:null,aS:null,vS:null};
+  p.audio.autoplay=true;
+  pc.onicecandidate=e=>e.candidate&&send({t:"signal",to:id,data:{candidate:e.candidate}});
+  pc.ontrack=e=>{if(e.track.kind==="audio"){p.audio.srcObject=new MediaStream([e.track]);p.audio.play().catch(()=>{});}
+    else{p.vstream=new MediaStream([e.track]);renderStage();}};
+  if(initiator){
+    p.aS=pc.addTransceiver("audio",{direction:"sendrecv"}).sender;
+    p.vS=pc.addTransceiver("video",{direction:"sendrecv"}).sender;
+    attachLocal(p);
+    pc.createOffer().then(o=>pc.setLocalDescription(o)).then(()=>send({t:"signal",to:id,data:{description:pc.localDescription}}));
+  }
+  return p;
+}
+function attachLocal(p){
+  if(mic&&p.aS)p.aS.replaceTrack(mic.getAudioTracks()[0]);
+  if(screen&&p.vS)p.vS.replaceTrack(screen.getVideoTracks()[0]);
+}
+function onSignal(from,data){
+  if(!curVoice)return;const p=makePeer(from,false);
+  p.q=p.q.then(async()=>{
+    const pc=p.pc;
+    if(data.description){
+      await pc.setRemoteDescription(data.description);
+      if(data.description.type==="offer"){
+        pc.getTransceivers().forEach(t=>{t.direction="sendrecv";
+          if(t.receiver.track.kind==="audio")p.aS=t.sender;else p.vS=t.sender;});
+        attachLocal(p);
+        await pc.setLocalDescription(await pc.createAnswer());
+        send({t:"signal",to:from,data:{description:pc.localDescription}});
+      }
+    }else if(data.candidate){try{await pc.addIceCandidate(data.candidate);}catch(e){}}
+  }).catch(console.error);
+}
+function closePeer(id){const p=peers[id];if(!p)return;p.pc.close();p.audio.srcObject=null;delete peers[id];renderStage();}
+
+function renderStage(){
+  const want={};
+  if(curVoice){
+    if(screen)want.me={stream:new MediaStream(screen.getVideoTracks()),name:"Você",muted:true};
+    (voice[curVoice]||[]).forEach(u=>{const p=peers[u.id];if(u.sharing&&p&&p.vstream)want[u.id]={stream:p.vstream,name:u.name};});
+  }
+  Object.keys(tiles).forEach(k=>{if(!want[k]||tiles[k].stream!==want[k].stream){tiles[k].el.remove();delete tiles[k];}});
+  Object.keys(want).forEach(k=>{if(tiles[k])return;
+    const el=document.createElement("div");el.className="tile";const v=document.createElement("video");
+    v.autoplay=true;v.muted=true;v.playsInline=true;v.srcObject=want[k].stream;v.onclick=()=>v.requestFullscreen&&v.requestFullscreen();
+    const s=document.createElement("span");s.textContent=want[k].name;el.append(v,s);$("stage").appendChild(el);
+    tiles[k]={el,stream:want[k].stream};});
+}
+</script></body></html>
