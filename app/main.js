@@ -2,45 +2,73 @@ const { app, BrowserWindow, session, desktopCapturer, dialog, ipcMain, clipboard
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
+const https = require("https");
 const path = require("path");
 const os = require("os");
 const { startServer } = require("./server");
 
 const hostToken = crypto.randomBytes(16).toString("hex");
 let tunnel = null, tunnelUrl = null;
-function runTunnel(cmd, args, re, ms) {
+const clean = t => String(t).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+function runTunnel(cmd, args, re, ms, fix) {
   return new Promise(resolve => {
-    let done = false, last = "", tm;
-    let p;
+    let done = false, buf = "", tm, p;
     try { p = spawn(cmd, args, { windowsHide: true }); } catch (e) { return resolve({ error: String(e.message) }); }
-    const lastLine = () => last.trim().split("\n").filter(Boolean).pop() || "sem resposta";
+    const tail = () => buf.trim().split("\n").filter(Boolean).slice(-3).join(" / ").slice(-300) || "sem resposta";
     const fin = r => {
       if (done) return; done = true; clearTimeout(tm);
       if (r.url) tunnel = p; else { try { p.kill(); } catch (e) {} }
       resolve(r);
     };
     const onData = d => {
-      const t = String(d); last = (last + t).slice(-400);
-      const mm = t.match(re); if (mm) { tunnelUrl = mm[0]; fin({ url: mm[0] }); }
+      buf = (buf + clean(d)).slice(-3000);
+      const mm = buf.match(re);
+      if (mm) { let u = mm[0]; if (fix) u = fix(u); tunnelUrl = u; fin({ url: u }); }
     };
     p.stdout.on("data", onData); p.stderr.on("data", onData);
     p.on("error", e => fin({ error: e.message }));
-    p.on("exit", () => { if (tunnel === p) { tunnel = null; tunnelUrl = null; } fin({ error: "encerrou: " + lastLine() }); });
-    tm = setTimeout(() => fin({ error: "tempo esgotado: " + lastLine() }), ms);
+    p.on("exit", () => { if (tunnel === p) { tunnel = null; tunnelUrl = null; } fin({ error: "encerrou: " + tail() }); });
+    tm = setTimeout(() => fin({ error: "tempo esgotado: " + tail() }), ms);
   });
+}
+function download(url, dest, redirects = 5) {
+  return new Promise((resolve, reject) => {
+    https.get(url, { headers: { "User-Agent": "sala-dos-amigos" } }, res => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+        res.resume(); return resolve(download(res.headers.location, dest, redirects - 1));
+      }
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error("HTTP " + res.statusCode)); }
+      const f = fs.createWriteStream(dest + ".part");
+      res.pipe(f);
+      f.on("finish", () => f.close(() => { fs.renameSync(dest + ".part", dest); resolve(); }));
+      f.on("error", reject);
+    }).on("error", reject);
+  });
+}
+async function findCloudflared() {
+  const bundled = app.isPackaged ? path.join(process.resourcesPath, "cloudflared.exe") : path.join(__dirname, "bin", "cloudflared.exe");
+  if (fs.existsSync(bundled)) return bundled;
+  const dl = path.join(app.getPath("userData"), "cloudflared.exe");
+  if (fs.existsSync(dl) && fs.statSync(dl).size > 10e6) return dl;
+  await download("https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe", dl);
+  return dl;
 }
 async function startTunnel() {
   if (tunnelUrl) return { url: tunnelUrl };
   const errs = [];
-  const exe = app.isPackaged ? path.join(process.resourcesPath, "cloudflared.exe") : path.join(__dirname, "bin", "cloudflared.exe");
-  if (fs.existsSync(exe)) {
+  try {
+    const exe = await findCloudflared();
     const r = await runTunnel(exe, ["tunnel", "--url", "http://127.0.0.1:3000", "--no-autoupdate", "--protocol", "http2"],
       /https:\/\/[a-z0-9-]+\.trycloudflare\.com/, 40000);
     if (r.url) return r; errs.push("Cloudflare: " + r.error);
-  } else errs.push("Cloudflare: arquivo não encontrado (antivírus pode ter removido)");
+  } catch (e) { errs.push("Cloudflare: não consegui baixar/abrir (" + e.message + ")"); }
   const r2 = await runTunnel("ssh", ["-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:3000", "nokey@localhost.run"],
-    /https:\/\/(?!admin)[a-z0-9-]+\.(?:lhr\.life|localhost\.run)/, 40000);
+    /(?<![a-z0-9.-])(?:https:\/\/)?(?!admin\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run)\b/, 30000,
+    u => u.startsWith("http") ? u : "https://" + u);
   if (r2.url) return r2; errs.push("localhost.run: " + r2.error);
+  const r3 = await runTunnel("ssh", ["-p", "443", "-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-R0:127.0.0.1:3000", "a.pinggy.io"],
+    /https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.pinggy\.link/, 30000);
+  if (r3.url) return r3; errs.push("pinggy: " + r3.error);
   return { error: errs.join("  |  ") };
 }
 app.on("before-quit", () => { if (tunnel) tunnel.kill(); });
