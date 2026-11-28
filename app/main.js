@@ -58,9 +58,14 @@ async function startTunnel() {
   const errs = [];
   try {
     const exe = await findCloudflared();
-    const r = await runTunnel(exe, ["tunnel", "--url", "http://127.0.0.1:3000", "--no-autoupdate", "--protocol", "http2"],
-      /https:\/\/[a-z0-9-]+\.trycloudflare\.com/, 40000);
-    if (r.url) return r; errs.push("Cloudflare: " + r.error);
+    let lastErr = "";
+    for (let i = 0; i < 3; i++) {
+      const r = await runTunnel(exe, ["tunnel", "--url", "http://127.0.0.1:3000", "--no-autoupdate", "--protocol", "http2"],
+        /(?<![a-z0-9.-])https:\/\/(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/, 25000);
+      if (r.url) return r;
+      lastErr = r.error; await new Promise(res => setTimeout(res, 1500));
+    }
+    errs.push("Cloudflare (3 tentativas): " + lastErr);
   } catch (e) { errs.push("Cloudflare: não consegui baixar/abrir (" + e.message + ")"); }
   const r2 = await runTunnel("ssh", ["-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:3000", "nokey@localhost.run"],
     /(?<![a-z0-9.-])(?:https:\/\/)?(?!admin\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run)\b/, 30000,
