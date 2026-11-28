@@ -176,7 +176,7 @@ $("bHost").onclick=async()=>{
   hostToken=r.token;
   let msg="Servidor criado!\n\n";
   if(r.url)msg+="Passe este endereço aos amigos (de qualquer lugar, sem VPN). Já copiei para a área de transferência:\n"+r.url+"\n\n";
-  else msg+="Não consegui abrir o acesso pela internet"+(r.tunnelError?" ("+r.tunnelError+")":"")+". Amigos na mesma rede podem usar:\n"+r.ips.join("\n")+"\n\n";
+  else msg+="Não consegui abrir o endereço pela internet.\nMotivo: "+(r.tunnelError||"desconhecido")+"\n\nAmigos na mesma rede Wi‑Fi podem usar:\n"+r.ips.join("\n")+"\n\n";
   msg+="Deixe o app aberto enquanto estiverem conversando.";
   say(msg,()=>{$("url").value="localhost";$("lf").requestSubmit();});
 };
