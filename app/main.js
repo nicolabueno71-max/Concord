@@ -14,7 +14,7 @@ ipcMain.handle("start-server", async () => {
 function createWindow() {
   const win = new BrowserWindow({ width: 1180, height: 760, title: "Sala dos Amigos", autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, preload: path.join(__dirname, "preload.js") } });
-  session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(["media", "display-capture"].includes(p)));
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(["media", "display-capture", "fullscreen"].includes(p)));
   session.defaultSession.setDisplayMediaRequestHandler(async (req, callback) => {
     try {
       const list = (await desktopCapturer.getSources({ types: ["screen", "window"] })).slice(0, 8);

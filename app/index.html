@@ -37,7 +37,8 @@ select{font:inherit;background:var(--side);color:var(--ink);border:1px solid var
 #title{display:flex;align-items:center}#bMenu{display:none;margin-right:10px;padding:4px 10px}
 .sm{padding:1px 8px;font-size:.75rem}
 .fsb{position:absolute;right:8px;top:8px;opacity:.85;padding:4px 10px;font-size:.8rem}
-.tile:fullscreen{aspect-ratio:auto;border-radius:0}
+.tile:fullscreen,.tile.full{aspect-ratio:auto;border-radius:0}
+.tile.full{position:fixed;inset:0;z-index:20}
 @media(max-width:700px){
  #app{grid-template-columns:1fr}
  aside{position:fixed;top:0;bottom:0;left:0;width:82%;z-index:5;transform:translateX(-100%);transition:transform .2s}
@@ -160,7 +161,13 @@ function applyMic(){
   $("bMute").textContent=forced?"Mutado pelo anfitrião":(selfMuted?"Desmutar microfone":"Mutar microfone");
   $("bMute").classList.toggle("on",off);
 }
-function fs(el){if(document.fullscreenElement)document.exitFullscreen();else if(el.requestFullscreen)el.requestFullscreen();}
+function fs(el){
+  if(el.classList.contains("full")){el.classList.remove("full");return;}
+  if(document.fullscreenElement){document.exitFullscreen();return;}
+  let r;try{r=el.requestFullscreen?el.requestFullscreen():Promise.reject();}catch(e){r=Promise.reject();}
+  Promise.resolve(r).catch(()=>el.classList.add("full"));
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".tile.full").forEach(t=>t.classList.remove("full"));});
 async function tune(p){
   const motion=$("qual").value==="motion";
   try{if(p.vS){const pr=p.vS.getParameters();if(!pr.encodings||!pr.encodings.length)pr.encodings=[{}];
