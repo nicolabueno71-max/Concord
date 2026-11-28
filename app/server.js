@@ -10,7 +10,7 @@ function startServer(port = 3000, token = "") {
   hostToken = token;
   if (running) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const srv = http.createServer((q, r) => r.end("Sala dos Amigos: servidor ativo"));
+    const srv = http.createServer((q, r) => r.end("Klap: servidor ativo"));
     const wss = new WebSocketServer({ server: srv });
     const send = (ws, m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
     const all = m => clients.forEach((c, ws) => send(ws, m));

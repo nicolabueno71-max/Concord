@@ -1,7 +1,7 @@
 {
-  "name": "sala-dos-amigos",
-  "productName": "Sala dos Amigos",
-  "version": "1.5.0",
+  "name": "klap",
+  "productName": "Klap",
+  "version": "1.7.0",
   "description": "Chat e voz com compartilhamento de tela",
   "author": "Amigos",
   "main": "main.js",
@@ -9,8 +9,8 @@
   "dependencies": { "ws": "8.18.0" },
   "devDependencies": { "electron": "33.2.1", "electron-builder": "25.1.8" },
   "build": {
-    "appId": "com.amigos.saladosamigos",
-    "productName": "Sala dos Amigos",
+    "appId": "com.amigos.klap",
+    "productName": "Klap",
     "files": ["main.js", "preload.js", "server.js", "index.html", "package.json"],
     "win": { "target": "nsis" },
     "extraResources": [{ "from": "bin/cloudflared.exe", "to": "cloudflared.exe" }],

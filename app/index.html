@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Sala dos Amigos</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Klap</title>
 <style>
 :root{--bg:#0f1523;--side:#151c2e;--main:#111a2b;--raise:#1d273d;--raise2:#26324d;--line:#26314a;--ink:#e9eefb;--mute:#8b99b8;
 --acc:#6757f0;--acc2:#8173ff;--ok:#3ddc97;--bad:#ff5c7a;--r:12px}
@@ -125,11 +125,18 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
 .cap .ico{width:18px;height:18px;border-radius:4px;flex:none}
 .cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prow{display:flex;justify-content:flex-end}.pempty{color:var(--mute);padding:24px;text-align:center;grid-column:1/-1}
+#pipv{display:none;place-content:center;gap:10px;text-align:center;padding:12px;height:100%}
+#pipv .row2{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+body.pip #app{grid-template-columns:1fr}
+body.pip aside,body.pip #title,body.pip #msgs,body.pip #send,body.pip .fsb{display:none!important}
+body.pip main{height:100%}
+body.pip #stage{max-height:none;height:100%;padding:4px;gap:4px}
+body.pip #stage:empty~#pipv{display:grid}
 </style></head><body>
 <div id="login">
   <section class="hero">
-    <span class="mark"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><rect x="11" y="12" width="26" height="18" rx="6" fill="#fff"/><path d="M18 29h9l-7 8z" fill="#fff"/><circle cx="19" cy="21" r="2" fill="#6757f0"/><circle cx="24" cy="21" r="2" fill="#6757f0"/><circle cx="29" cy="21" r="2" fill="#6757f0"/></svg></span>
-    <h1>Sala dos Amigos</h1>
+    <span class="mark"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><path d="M15 12H20.5V22.2L29.2 12H36L25.2 24L36.5 36H29.6L20.5 26V36H15Z" fill="#fff"/></svg></span>
+    <h1>Klap</h1>
     <p>Conversa, voz e tela compartilhada. Só vocês, sem cadastro.</p>
     <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </section>
@@ -144,7 +151,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
 </div>
 <div id="app" hidden>
   <aside id="sb">
-    <header><span class="mark sm"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><rect x="11" y="12" width="26" height="18" rx="6" fill="#fff"/><path d="M18 29h9l-7 8z" fill="#fff"/><circle cx="19" cy="21" r="2" fill="#6757f0"/><circle cx="24" cy="21" r="2" fill="#6757f0"/><circle cx="29" cy="21" r="2" fill="#6757f0"/></svg></span><strong>Sala dos Amigos</strong></header>
+    <header><span class="mark sm"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><path d="M15 12H20.5V22.2L29.2 12H36L25.2 24L36.5 36H29.6L20.5 26V36H15Z" fill="#fff"/></svg></span><strong>Klap</strong></header>
     <nav class="lists"><div class="sec">Canais de texto</div><div id="tl"></div>
       <div class="sec">Canais de voz</div><div id="vl"></div><div class="sec" id="olh">Online</div><div id="ol"></div></nav>
     <footer>
@@ -159,7 +166,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
     </footer>
   </aside>
   <main>
-    <div id="stage"></div>
+    <div id="stage"></div><div id="pipv"></div>
     <div id="title"><button class="g" id="bMenu" aria-label="Abrir canais">☰</button><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></svg><span id="tt"></span></div>
     <div id="msgs"></div>
     <form id="send"><input id="txt" autocomplete="off" aria-label="Mensagem"><button>Enviar</button></form>
@@ -271,6 +278,7 @@ function renderLists(){
       b.onclick=()=>{if(b.dataset.c){send({t:"kick",id:u.id});}else{b.dataset.c="1";b.textContent="Confirmar";setTimeout(()=>{b.dataset.c="";b.textContent="Expulsar";},3000);}};x.append(b);}
     $("ol").appendChild(x);
   });
+  if(document.body.classList.contains("pip"))renderPip();
 }
 function renderMsgs(){
   $("tt").textContent=curText;$("txt").placeholder="Mensagem em #"+curText;
@@ -296,12 +304,13 @@ async function joinVoice(ch){
   try{await startMic();}
   catch(e){say("Sem acesso ao microfone. Você vai poder ouvir, mas não falar.");mic=null;}
   curVoice=ch;send({t:"vjoin",ch});
-  $("vinfo").textContent="Conectado em "+ch;voiceUI(true);applyMic();renderLists();
+  $("vinfo").textContent="Conectado em "+ch;voiceUI(true);applyMic();
+  if(isApp)native("startCall",{text:"Em chamada: "+ch});renderLists();
 }
 function leaveVoice(){
   Object.keys(peers).forEach(closePeer);stopShare(true);
   stopMic();stopCam(true);
-  curVoice=null;send({t:"vleave"});$("vinfo").textContent="";voiceUI(false);selfMuted=false;
+  curVoice=null;send({t:"vleave"});$("vinfo").textContent="";voiceUI(false);selfMuted=false;if(isApp)native("stopCall");
   $("bMute").textContent="Mutar microfone";renderStage();renderLists();
 }
 $("bLeave").onclick=leaveVoice;
@@ -319,6 +328,15 @@ function stopShare(silent){
   if(!silent)send({t:"share",on:false});$("bShare").textContent="Compartilhar tela";$("bShare").classList.remove("on");renderStage();
 }
 
+const isApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+function native(m,o){try{if(window.Capacitor.nativePromise)return window.Capacitor.nativePromise("Klap",m,o||{});
+  const P=window.Capacitor.Plugins&&window.Capacitor.Plugins.Klap;if(P&&P[m])return P[m](o||{});}catch(e){}return Promise.resolve();}
+function renderPip(){
+  const el=$("pipv");el.innerHTML="";const t=document.createElement("strong");t.textContent="Klap"+(curVoice?" · "+curVoice:"");el.append(t);
+  const row=document.createElement("div");row.className="row2";
+  (voice[curVoice]||[]).forEach(u=>{const a=avatar(u.name);a.title=u.name;row.append(a);});el.append(row);
+}
+window.__pip=on=>{document.body.classList.toggle("pip",!!on);if(on)renderPip();};
 const noShare=!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia);
 if(!window.host)$("hostBox").hidden=true;
 $("bMenu").onclick=()=>$("sb").classList.toggle("open");

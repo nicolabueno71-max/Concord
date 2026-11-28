@@ -1,10 +1,171 @@
+import json, os
+
+cfg = json.load(open("capacitor.config.json"))
+PKG = cfg["appId"]
+base = "android/app/src/main/java/" + PKG.replace(".", "/")
+os.makedirs(base, exist_ok=True)
+
+# ---- AndroidManifest.xml ----
 p = "android/app/src/main/AndroidManifest.xml"
 s = open(p, encoding="utf-8").read()
-perms = ('<uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
-         '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n'
-         '    <uses-permission android:name="android.permission.INTERNET" />\n'
-         '    <uses-permission android:name="android.permission.CAMERA" />\n    ')
-if "RECORD_AUDIO" not in s:
-    s = s.replace("<application", perms + "<application", 1)
+perms = ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "INTERNET", "CAMERA", "FOREGROUND_SERVICE",
+         "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK"]
+add = "".join('<uses-permission android:name="android.permission.%s" />\n    ' % x
+              for x in perms if ("android.permission." + x) not in s)
+s = s.replace("<application", add + "<application", 1)
+if "supportsPictureInPicture" not in s:
+    s = s.replace("<activity", '<activity android:supportsPictureInPicture="true"', 1)
+if "KlapService" not in s:
+    s = s.replace("</application>",
+        '<service android:name=".KlapService" android:exported="false" '
+        'android:foregroundServiceType="microphone|mediaPlayback" />\n    </application>', 1)
 open(p, "w", encoding="utf-8").write(s)
-print("manifest ok")
+
+# ---- Java ----
+SERVICE = '''package __PKG__;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.IBinder;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+
+public class KlapService extends Service {
+    static final String CH = "klap_call";
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String text = intent != null ? intent.getStringExtra("text") : null;
+        if (text == null) text = "Chamada em andamento";
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel(CH, "Chamada", NotificationManager.IMPORTANCE_LOW));
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new NotificationCompat.Builder(this, CH)
+                .setContentTitle("Klap")
+                .setContentText(text + " (toque para voltar)")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(pi)
+                .setOngoing(true)
+                .build();
+        boolean mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        try {
+            if (Build.VERSION.SDK_INT >= 30 && mic) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(1, n);
+            }
+        } catch (Exception e) {
+            stopSelf();
+        }
+        return START_NOT_STICKY;
+    }
+}
+'''
+PLUGIN = '''package __PKG__;
+
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "Klap")
+public class KlapPlugin extends Plugin {
+    public static volatile boolean callActive = false;
+
+    @PluginMethod
+    public void startCall(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(getContext(),
+                    "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4242);
+            }
+            Intent i = new Intent(getContext(), KlapService.class);
+            i.putExtra("text", call.getString("text", "Chamada em andamento"));
+            ContextCompat.startForegroundService(getContext(), i);
+            callActive = true;
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()));
+        }
+    }
+
+    @PluginMethod
+    public void stopCall(PluginCall call) {
+        callActive = false;
+        getContext().stopService(new Intent(getContext(), KlapService.class));
+        call.resolve();
+    }
+}
+'''
+ACTIVITY = '''package __PKG__;
+
+import android.app.PictureInPictureParams;
+import android.content.res.Configuration;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Rational;
+import android.webkit.WebView;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(KlapPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (KlapPlugin.callActive && Build.VERSION.SDK_INT >= 26) {
+            try {
+                enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(3, 4)).build());
+            } catch (Exception e) { }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, Configuration cfg) {
+        super.onPictureInPictureModeChanged(inPip, cfg);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript("window.__pip&&window.__pip(" + (inPip ? "true" : "false") + ")", null);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (KlapPlugin.callActive && getBridge() != null && getBridge().getWebView() != null) {
+            WebView w = getBridge().getWebView();
+            w.onResume();
+            w.resumeTimers();
+        }
+    }
+}
+'''
+for name, src in (("KlapService.java", SERVICE), ("KlapPlugin.java", PLUGIN), ("MainActivity.java", ACTIVITY)):
+    open(os.path.join(base, name), "w", encoding="utf-8").write(src.replace("__PKG__", PKG))
+print("android ok:", PKG)

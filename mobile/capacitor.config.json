@@ -1,6 +1,6 @@
 {
-  "appId": "com.amigos.saladosamigos",
-  "appName": "Sala dos Amigos",
+  "appId": "com.amigos.klap",
+  "appName": "Klap",
   "webDir": "www",
   "server": { "androidScheme": "http", "cleartext": true }
 }
