@@ -116,7 +116,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
   <form id="lf">
     <h2>Entrar na sala</h2>
     <label>Seu nome<input id="nm" maxlength="24" required autocomplete="off"></label>
-    <label>Endereço de quem criou o servidor<input id="url" placeholder="ex: 192.168.0.10" required autocomplete="off"></label>
+    <label>Endereço de quem criou o servidor<input id="url" placeholder="cole o endereço que o anfitrião mandou" required autocomplete="off"></label>
     <div id="err" role="status"></div>
     <button>Entrar</button>
     <div id="hostBox"><div class="or">ou</div><button type="button" class="g" id="bHost">Criar servidor neste PC</button></div>
@@ -147,8 +147,9 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
 <div id="dlg" hidden><div class="box"><p id="dlgT"></p><button id="dlgOk">OK</button></div></div>
 <script>
 const $=id=>document.getElementById(id);
-const ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}];
-let isHost=false,forced=false,selfMuted=false,ws,myId,myName,textCh=[],voiceCh=[],curText="geral",curVoice=null,voice={},hist={},peers={},mic=null,screen=null,tiles={};
+const ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"},
+  {urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443","turns:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}];
+let hostToken="",isHost=false,forced=false,selfMuted=false,ws,myId,myName,textCh=[],voiceCh=[],curText="geral",curVoice=null,voice={},hist={},peers={},mic=null,screen=null,tiles={};
 $("nm").value=localStorage.nm||"";$("url").value=localStorage.url||"";
 function say(msg,cb){$("dlgT").textContent=msg;$("dlg").hidden=false;const ok=$("dlgOk");ok.focus();
   ok.onclick=()=>{$("dlg").hidden=true;if(cb)cb();const f=document.querySelector("input:not([type=checkbox])");setTimeout(()=>{if(f&&!f.closest("[hidden]"))f.focus();},0);};}
@@ -160,7 +161,7 @@ $("lf").onsubmit=e=>{e.preventDefault();
     u=(local?"ws://":"wss://")+u;if(local&&!/:\d+$/.test(u))u+=":3000";}
   localStorage.nm=myName;localStorage.url=$("url").value.trim();$("err").textContent="Conectando…";
   ws=new WebSocket(u);
-  ws.onopen=()=>send({t:"join",name:myName});
+  ws.onopen=()=>send({t:"join",name:myName,token:hostToken});
   ws.onmessage=e=>handle(JSON.parse(e.data));
   ws.onerror=()=>$("err").textContent="Não consegui conectar. Confira o endereço (o servidor gratuito pode levar 1 minuto para acordar).";
   ws.onclose=()=>{if(myId){say("Conexão perdida.",()=>location.reload());}};
@@ -168,9 +169,16 @@ $("lf").onsubmit=e=>{e.preventDefault();
 
 $("bHost").onclick=async()=>{
   if(!$("nm").checkValidity()){$("nm").reportValidity();return;}
+  $("bHost").disabled=true;$("bHost").textContent="Criando servidor…";
   const r=await window.host.start();
+  $("bHost").disabled=false;$("bHost").textContent="Criar servidor neste PC";
   if(!r.ok){$("err").textContent="Não consegui criar o servidor: "+r.error;return;}
-  say("Servidor criado!\n\nPasse este endereço para os amigos digitarem no app:\n"+r.ips.join("\n")+"\n\nSe o Windows pedir, permita o acesso na rede.",()=>{$("url").value="localhost";$("lf").requestSubmit();});
+  hostToken=r.token;
+  let msg="Servidor criado!\n\n";
+  if(r.url)msg+="Passe este endereço aos amigos (de qualquer lugar, sem VPN). Já copiei para a área de transferência:\n"+r.url+"\n\n";
+  else msg+="Não consegui abrir o acesso pela internet"+(r.tunnelError?" ("+r.tunnelError+")":"")+". Amigos na mesma rede podem usar:\n"+r.ips.join("\n")+"\n\n";
+  msg+="Deixe o app aberto enquanto estiverem conversando.";
+  say(msg,()=>{$("url").value="localhost";$("lf").requestSubmit();});
 };
 
 function handle(m){

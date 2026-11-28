@@ -1,24 +1,19 @@
-SALA DOS AMIGOS v1.1 - Windows + Android
+SALA DOS AMIGOS v1.3 - sem VPN, sem mexer no roteador
 
-NOVIDADES
- 1. Transmissao em ate 1080p / 60 fps, com opcao Fluidez (jogos) ou Nitidez (texto).
- 2. Tela cheia: botao "Tela cheia" no video ou duplo clique. Esc sai.
- 3. Audio do PC na transmissao (Windows): marque "Incluir audio do PC" antes de compartilhar.
- 4. O anfitriao (quem clicou em "Criar servidor neste PC") ve um botao Mutar/Desmutar ao lado dos outros na sala de voz.
- 5. Versao Android (APK).
+COMO USAR
+ 1. O anfitriao abre o app, digita o nome e clica em "Criar servidor neste PC".
+ 2. O app abre um tunel gratuito da Cloudflare e mostra um endereco do tipo
+    https://alguma-coisa.trycloudflare.com (ja copiado para a area de transferencia).
+ 3. Os amigos colam esse endereco no campo "Endereco" e clicam em Entrar (PC ou celular).
+
+OBSERVACOES
+ - O endereco muda toda vez que o anfitriao cria o servidor. Mande o novo endereco.
+ - O anfitriao precisa deixar o app aberto e o PC ligado.
+ - O tunel gratuito (trycloudflare) nao tem garantia de disponibilidade.
+ - Chat e sinalizacao passam pelo tunel; voz e video vao direto entre os PCs.
+   Em redes mais restritas pode ser necessario um servidor de retransmissao (TURN); o app
+   ja tenta um servico gratuito publico, mas ele nao e garantido.
 
 GERAR OS APPS NO GITHUB
- - Suba TODO o conteudo desta pasta no repositorio (substitua os arquivos antigos), incluindo .github, app e mobile.
- - Aba Actions: dois builds rodam sozinhos ("windows" e "android").
- - Quando ficarem verdes, baixe em Artifacts:
-     SalaDosAmigos-Windows  -> instalador .exe
-     SalaDosAmigos-Android  -> app-debug.apk
-
-INSTALAR NO CELULAR (Android)
- - Envie o app-debug.apk ao celular, abra e permita "instalar apps desconhecidos".
- - Digite o IP do anfitriao (mesmo Wi-Fi ou VPN) e entre. No celular nao da para criar servidor nem compartilhar tela,
-   mas da para conversar, ouvir e assistir as transmissoes. iPhone nao e suportado.
-
-OBSERVACAO SOBRE AUDIO DO PC
- - O audio do computador inclui a voz dos amigos que voce esta ouvindo: eles podem ouvir eco de si mesmos.
-   Use a opcao so quando for transmitir video/jogo com som.
+ - Suba TODO o conteudo desta pasta no repositorio (incluindo .github, app e mobile).
+ - Aba Actions: o build baixa o cloudflared sozinho e gera o instalador .exe e o .apk.

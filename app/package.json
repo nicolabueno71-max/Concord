@@ -1,7 +1,7 @@
 {
   "name": "sala-dos-amigos",
   "productName": "Sala dos Amigos",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Chat e voz com compartilhamento de tela",
   "author": "Amigos",
   "main": "main.js",
@@ -13,6 +13,7 @@
     "productName": "Sala dos Amigos",
     "files": ["main.js", "preload.js", "server.js", "index.html", "package.json"],
     "win": { "target": "nsis" },
+    "extraResources": [{ "from": "bin/cloudflared.exe", "to": "cloudflared.exe" }],
     "nsis": { "oneClick": true, "perMachine": false }
   }
 }

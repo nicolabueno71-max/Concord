@@ -5,7 +5,9 @@ const VOICE = ["Sala 1", "Sala 2", "Sala 3"];
 const hist = {}; TEXT.forEach(c => hist[c] = []);
 const clients = new Map(); let next = 1, running = null;
 
-function startServer(port = 3000) {
+let hostToken = "";
+function startServer(port = 3000, token = "") {
+  hostToken = token;
   if (running) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const srv = http.createServer((q, r) => r.end("Sala dos Amigos: servidor ativo"));
@@ -20,12 +22,13 @@ function startServer(port = 3000) {
     const pushVoice = () => all({ t: "voice", voice: voiceState() });
     wss.on("connection", (ws, req) => {
       const c = { id: String(next++), name: "?", voice: null, sharing: false, forced: false,
-        host: ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress) };
+        host: false };
       clients.set(ws, c);
       ws.on("message", raw => {
         let m; try { m = JSON.parse(raw); } catch { return; }
         if (m.t === "join") {
           c.name = String(m.name || "Anônimo").slice(0, 24);
+          c.host = !!m.token && m.token === hostToken;
           send(ws, { t: "welcome", id: c.id, host: c.host, text: TEXT, voiceCh: VOICE, history: hist, voice: voiceState() });
         } else if (m.t === "chat" && hist[m.ch]) {
           const msg = { ch: m.ch, name: c.name, text: String(m.text || "").slice(0, 1000), ts: Date.now() };
