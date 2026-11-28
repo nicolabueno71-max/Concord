@@ -50,7 +50,7 @@ aside header{display:flex;align-items:center;gap:11px;padding:16px 18px;font-siz
 .ch .cnt{margin-left:auto;font-size:.78rem;background:var(--bg);color:var(--ok);border-radius:99px;padding:1px 8px}
 .vu{display:flex;align-items:center;gap:8px;margin:2px 4px 2px 4px;padding:3px 6px;font-size:.9rem;color:#c3cde3;border-radius:8px}
 .vu .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vu .sm{margin-left:auto;padding:2px 9px;font-size:.74rem;border-radius:8px}
+.vu button.sm{margin-left:auto;padding:2px 9px;font-size:.74rem;border-radius:8px}
 .tag{font-size:.7rem;font-weight:700;border-radius:99px;padding:1px 8px;white-space:nowrap}
 .tag.live{background:var(--bad);color:#2b0710}.tag.mut{background:var(--raise2);color:var(--mute)}
 .av{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;font-weight:800;color:#0e1424;font-size:1.05rem}
@@ -112,7 +112,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
 #cfg label.chk{display:flex;gap:9px;align-items:center;font-weight:500;color:var(--ink)}#cfg label.chk input{width:auto;accent-color:var(--acc)}
 #cfg input[type=range]{padding:0;accent-color:var(--acc);border:0;background:transparent}
 .hint{margin:0;font-size:.82rem;color:var(--mute)}
-.vu.o{margin-left:4px}.me .sm{margin-left:auto}
+.vu.o{margin-left:4px}.me button.sm{margin-left:auto}
 #pick{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,8,16,.72);padding:20px}
 #pick .box{background:var(--side);border:1px solid var(--line);border-radius:20px;padding:24px;width:100%;max-width:900px;display:grid;gap:16px}
 #pick h3{margin:0;font-size:1.2rem}
@@ -136,6 +136,7 @@ body.pip #stage:empty~#pipv{display:grid}
 .av.speaking{box-shadow:0 0 0 2px var(--gap,var(--side)),0 0 0 4px var(--ok)}
 .me .av{--gap:#121929}#pipv .av{--gap:var(--main)}
 .tile.speaking{box-shadow:0 0 0 3px var(--ok)}
+.ver{color:var(--mute);font-size:.72rem;font-weight:500;margin-left:auto}
 </style></head><body>
 <div id="login">
   <section class="hero">
@@ -143,6 +144,7 @@ body.pip #stage:empty~#pipv{display:grid}
     <h1>Klap</h1>
     <p>Conversa, voz e tela compartilhada. Só vocês, sem cadastro.</p>
     <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <small class="ver" style="display:block;margin:18px 0 0">Versão 1.9.3</small>
   </section>
   <form id="lf">
     <h2>Entrar na sala</h2>
@@ -155,7 +157,7 @@ body.pip #stage:empty~#pipv{display:grid}
 </div>
 <div id="app" hidden>
   <aside id="sb">
-    <header><span class="mark sm"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><path d="M13.25 12H18.75V22.2L27.45 12H34.25L23.45 24L34.75 36H27.85L18.75 26V36H13.25Z" fill="#fff"/></svg></span><strong>Klap</strong></header>
+    <header><span class="mark sm"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><path d="M13.25 12H18.75V22.2L27.45 12H34.25L23.45 24L34.75 36H27.85L18.75 26V36H13.25Z" fill="#fff"/></svg></span><strong>Klap</strong><small class="ver">v1.9.3</small></header>
     <nav class="lists"><div class="sec">Canais de texto</div><div id="tl"></div>
       <div class="sec">Canais de voz</div><div id="vl"></div><div class="sec" id="olh">Online</div><div id="ol"></div></nav>
     <footer>
