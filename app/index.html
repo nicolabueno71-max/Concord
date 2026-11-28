@@ -132,6 +132,10 @@ body.pip aside,body.pip #title,body.pip #msgs,body.pip #send,body.pip .fsb{displ
 body.pip main{height:100%}
 body.pip #stage{max-height:none;height:100%;padding:4px;gap:4px}
 body.pip #stage:empty~#pipv{display:grid}
+.av{transition:box-shadow .12s}
+.av.speaking{box-shadow:0 0 0 2px var(--gap,var(--side)),0 0 0 4px var(--ok)}
+.me .av{--gap:#121929}#pipv .av{--gap:var(--main)}
+.tile.speaking{box-shadow:0 0 0 3px var(--ok)}
 </style></head><body>
 <div id="login">
   <section class="hero">
@@ -239,7 +243,7 @@ $("bHost").onclick=async()=>{
 
 function handle(m){
   if(m.t==="welcome"){myId=m.id;isHost=!!m.host;textCh=m.text;voiceCh=m.voiceCh;hist=m.history;voice=m.voice;
-    $("login").hidden=true;$("app").hidden=false;{const ma=$("meAv");ma.textContent=myName.charAt(0).toUpperCase();ma.style.background=hue(myName);$("meNm").textContent=myName;}renderLists();renderMsgs();}
+    $("login").hidden=true;$("app").hidden=false;{const ma=$("meAv");ma.textContent=myName.charAt(0).toUpperCase();ma.style.background=hue(myName);ma.dataset.uid=myId;$("meNm").textContent=myName;}renderLists();renderMsgs();}
   else if(m.t==="chat"){(hist[m.msg.ch]=hist[m.msg.ch]||[]).push(m.msg);if(m.msg.ch===curText)renderMsgs();if(m.msg.name!==myName&&(document.hidden||m.msg.ch!==curText))sfx("msg");}
   else if(m.t==="voice"){voice=m.voice;online=m.online||[];voiceSounds();syncPeers();renderLists();renderStage();adapt();}
   else if(m.t==="kicked"){kicked=true;say("Você foi expulso pelo anfitrião.",()=>location.reload());}
@@ -265,7 +269,7 @@ function renderLists(){
     if(users.length){const k=document.createElement("span");k.className="cnt";k.textContent=users.length;d.append(k);}
     $("vl").appendChild(d);
     users.forEach(u=>{
-      const x=document.createElement("div");x.className="vu";x.append(avatar(u.name,"sm"));
+      const x=document.createElement("div");x.className="vu";{const av=avatar(u.name,"sm");av.dataset.uid=u.id;x.append(av);}
       const nm=document.createElement("span");nm.className="nm";nm.textContent=u.name+(u.id===myId?" (você)":"");x.append(nm);
       if(u.sharing){const l=document.createElement("span");l.className="tag live";l.textContent="ao vivo";x.append(l);}
       if(u.forced){const f=document.createElement("span");f.className="tag mut";f.textContent="mutado";x.append(f);}
@@ -283,6 +287,7 @@ function renderLists(){
     $("ol").appendChild(x);
   });
   if(document.body.classList.contains("pip"))renderPip();
+  applySpeaking();
 }
 function renderMsgs(){
   $("tt").textContent=curText;$("txt").placeholder="Mensagem em #"+curText;
@@ -308,13 +313,13 @@ async function joinVoice(ch){
   try{await startMic();}
   catch(e){say("Sem acesso ao microfone. Você vai poder ouvir, mas não falar.");mic=null;}
   curVoice=ch;send({t:"vjoin",ch});
-  $("vinfo").textContent="Conectado em "+ch;voiceUI(true);applyMic();prevIds=null;sfx("join");
+  $("vinfo").textContent="Conectado em "+ch;voiceUI(true);applyMic();prevIds=null;sfx("join");startSpeak();
   if(isApp)native("startCall",{text:"Em chamada: "+ch});renderLists();
 }
 function leaveVoice(){
   Object.keys(peers).forEach(closePeer);stopShare(true);
   stopMic();stopCam(true);
-  curVoice=null;send({t:"vleave"});$("vinfo").textContent="";voiceUI(false);selfMuted=false;prevIds=null;sfx("leave");if(isApp)native("stopCall");
+  curVoice=null;send({t:"vleave"});$("vinfo").textContent="";voiceUI(false);selfMuted=false;prevIds=null;sfx("leave");stopSpeak();if(isApp)native("stopCall");
   $("bMute").textContent="Mutar microfone";renderStage();renderLists();
 }
 $("bLeave").onclick=leaveVoice;
@@ -338,7 +343,7 @@ function native(m,o){try{if(window.Capacitor.nativePromise)return window.Capacit
 function renderPip(){
   const el=$("pipv");el.innerHTML="";const t=document.createElement("strong");t.textContent="Klap"+(curVoice?" · "+curVoice:"");el.append(t);
   const row=document.createElement("div");row.className="row2";
-  (voice[curVoice]||[]).forEach(u=>{const a=avatar(u.name);a.title=u.name;row.append(a);});el.append(row);
+  (voice[curVoice]||[]).forEach(u=>{const a=avatar(u.name);a.title=u.name;a.dataset.uid=u.id;row.append(a);});el.append(row);applySpeaking();
 }
 window.__pip=on=>{document.body.classList.toggle("pip",!!on);if(on)renderPip();};
 const noShare=!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia);
@@ -416,6 +421,33 @@ function preferCodec(t){
     const first=caps.codecs.filter(is),rest=caps.codecs.filter(c=>!is(c));
     if(first.length)t.setCodecPreferences([...first,...rest]);
   }catch(e){}
+}
+let spCtx=null,spT=null,spTaps=new Map(),spk=new Set();
+function applySpeaking(){document.querySelectorAll("[data-uid]").forEach(el=>el.classList.toggle("speaking",spk.has(el.dataset.uid)));}
+function startSpeak(){
+  if(spT)return;
+  spCtx=new (window.AudioContext||window.webkitAudioContext)();spCtx.resume&&spCtx.resume();
+  spT=setInterval(()=>{
+    if(!spCtx||!curVoice)return;
+    const now=Date.now(),live=new Set(),on=new Set();
+    const check=(uid,tk,thr)=>{
+      if(!tk)return;live.add(tk.id);let t=spTaps.get(tk.id);
+      if(!t){const a=spCtx.createAnalyser();a.fftSize=1024;spCtx.createMediaStreamSource(new MediaStream([tk])).connect(a);
+        t={a,buf:new Float32Array(1024),hold:0};spTaps.set(tk.id,t);}
+      t.a.getFloatTimeDomainData(t.buf);let sum=0;for(let i=0;i<t.buf.length;i++)sum+=t.buf[i]*t.buf[i];
+      if(Math.sqrt(sum/t.buf.length)>thr)t.hold=now+250;if(now<t.hold)on.add(uid);
+    };
+    Object.values(peers).forEach(p=>{const tk=p.audio.srcObject&&p.audio.srcObject.getAudioTracks()[0];check(p.id,tk,0.01);});
+    if(mic&&!(selfMuted||forced))check(myId,mic.getAudioTracks()[0],0.012);
+    spTaps.forEach((v,id)=>{if(!live.has(id))spTaps.delete(id);});
+    let changed=on.size!==spk.size;if(!changed)on.forEach(id=>{if(!spk.has(id))changed=true;});
+    if(changed){spk=on;applySpeaking();}
+  },80);
+}
+function stopSpeak(){
+  if(spT){clearInterval(spT);spT=null;}
+  if(spCtx){spCtx.close().catch(()=>{});spCtx=null;}
+  spTaps.clear();spk=new Set();applySpeaking();
 }
 let sctx=null,prevIds=null;
 const SFX={join:[[523.25,0],[783.99,.09]],leave:[[659.25,0],[440,.09]],pjoin:[[587.33,0],[880,.07]],pleft:[[440,0],[330,.07]],
@@ -622,7 +654,7 @@ function renderStage(){
   }
   Object.keys(tiles).forEach(k=>{if(!want[k]||tiles[k].stream!==want[k].stream){tiles[k].el.remove();delete tiles[k];}});
   Object.keys(want).forEach(k=>{if(tiles[k])return;
-    const el=document.createElement("div");el.className="tile";const v=document.createElement("video");
+    const el=document.createElement("div");el.className="tile";if(k==="mecam")el.dataset.uid=myId;else if(/^\d+c$/.test(k))el.dataset.uid=k.slice(0,-1);const v=document.createElement("video");
     v.autoplay=true;v.muted=true;v.playsInline=true;v.srcObject=want[k].stream;v.ondblclick=()=>fs(el);
     const s=document.createElement("span");s.textContent=want[k].name;const fb=document.createElement("button");fb.className="fsb";fb.textContent="Tela cheia";fb.onclick=()=>fs(el);el.append(v,s,fb);$("stage").appendChild(el);
     tiles[k]={el,stream:want[k].stream};});
