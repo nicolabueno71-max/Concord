@@ -21,12 +21,14 @@ function createWindow() {
       const names = list.map(s => s.name.length > 60 ? s.name.slice(0, 57) + "…" : s.name);
       const { response } = await dialog.showMessageBox(win, { type: "question", title: "Compartilhar",
         message: "O que você quer compartilhar?", buttons: [...names, "Cancelar"], cancelId: names.length });
+      win.focus(); win.webContents.focus();
       if (response >= list.length) return callback({});
       const o = { video: list[response] };
       if (req.audioRequested && process.platform === "win32") o.audio = "loopback";
       callback(o);
     } catch (e) { callback({}); }
   });
+  win.on("focus", () => win.webContents.focus());
   win.loadFile("index.html");
 }
 app.whenReady().then(createWindow);

@@ -102,6 +102,9 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
  #title{padding:10px 14px}#send{margin:0 10px 10px}
 }
 @media(prefers-reduced-motion:reduce){.eq i{animation:none;height:55%}aside{transition:none}button{transition:none}}
+#dlg{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(5,8,16,.65);padding:20px}
+#dlg .box{background:var(--side);border:1px solid var(--line);border-radius:18px;padding:24px;max-width:420px;width:100%;display:grid;gap:18px}
+#dlg p{margin:0;white-space:pre-line}#dlg button{justify-self:end;padding:9px 22px}
 </style></head><body>
 <div id="login">
   <section class="hero">
@@ -141,11 +144,14 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
     <form id="send"><input id="txt" autocomplete="off" aria-label="Mensagem"><button>Enviar</button></form>
   </main>
 </div>
+<div id="dlg" hidden><div class="box"><p id="dlgT"></p><button id="dlgOk">OK</button></div></div>
 <script>
 const $=id=>document.getElementById(id);
 const ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}];
 let isHost=false,forced=false,selfMuted=false,ws,myId,myName,textCh=[],voiceCh=[],curText="geral",curVoice=null,voice={},hist={},peers={},mic=null,screen=null,tiles={};
 $("nm").value=localStorage.nm||"";$("url").value=localStorage.url||"";
+function say(msg,cb){$("dlgT").textContent=msg;$("dlg").hidden=false;const ok=$("dlgOk");ok.focus();
+  ok.onclick=()=>{$("dlg").hidden=true;if(cb)cb();const f=document.querySelector("input:not([type=checkbox])");setTimeout(()=>{if(f&&!f.closest("[hidden]"))f.focus();},0);};}
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 
 $("lf").onsubmit=e=>{e.preventDefault();
@@ -157,15 +163,14 @@ $("lf").onsubmit=e=>{e.preventDefault();
   ws.onopen=()=>send({t:"join",name:myName});
   ws.onmessage=e=>handle(JSON.parse(e.data));
   ws.onerror=()=>$("err").textContent="Não consegui conectar. Confira o endereço (o servidor gratuito pode levar 1 minuto para acordar).";
-  ws.onclose=()=>{if(myId){alert("Conexão perdida.");location.reload();}};
+  ws.onclose=()=>{if(myId){say("Conexão perdida.",()=>location.reload());}};
 };
 
 $("bHost").onclick=async()=>{
   if(!$("nm").checkValidity()){$("nm").reportValidity();return;}
   const r=await window.host.start();
   if(!r.ok){$("err").textContent="Não consegui criar o servidor: "+r.error;return;}
-  alert("Servidor criado!\n\nPasse este endereço para os amigos digitarem no app:\n"+r.ips.join("\n")+"\n\nSe o Windows pedir, permita o acesso na rede.");
-  $("url").value="localhost";$("lf").requestSubmit();
+  say("Servidor criado!\n\nPasse este endereço para os amigos digitarem no app:\n"+r.ips.join("\n")+"\n\nSe o Windows pedir, permita o acesso na rede.",()=>{$("url").value="localhost";$("lf").requestSubmit();});
 };
 
 function handle(m){
@@ -227,7 +232,7 @@ $("send").onsubmit=e=>{e.preventDefault();const t=$("txt").value;if(t.trim())sen
 async function joinVoice(ch){
   if(curVoice===ch)return;if(curVoice)leaveVoice();
   try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});}
-  catch(e){alert("Sem acesso ao microfone. Você vai poder ouvir, mas não falar.");mic=null;}
+  catch(e){say("Sem acesso ao microfone. Você vai poder ouvir, mas não falar.");mic=null;}
   curVoice=ch;send({t:"vjoin",ch});
   $("vinfo").textContent="Conectado em "+ch;voiceUI(true);applyMic();renderLists();
 }
@@ -238,7 +243,7 @@ function leaveVoice(){
   $("bMute").textContent="Mutar microfone";renderStage();renderLists();
 }
 $("bLeave").onclick=leaveVoice;
-$("bMute").onclick=()=>{if(forced){alert("O anfitrião mutou você.");return;}selfMuted=!selfMuted;applyMic();};
+$("bMute").onclick=()=>{if(forced){say("O anfitrião mutou você.");return;}selfMuted=!selfMuted;applyMic();};
 $("bShare").onclick=async()=>{
   if(screen)return stopShare();
   try{screen=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:60}},audio:$("sAud").checked});}catch(e){screen=null;return;}
