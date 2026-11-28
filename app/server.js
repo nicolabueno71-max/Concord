@@ -16,13 +16,14 @@ function startServer(port = 3000, token = "") {
     const all = m => clients.forEach((c, ws) => send(ws, m));
     const voiceState = () => {
       const v = {}; VOICE.forEach(n => v[n] = []);
-      clients.forEach(c => { if (c.voice) v[c.voice].push({ id: c.id, name: c.name, sharing: c.sharing, forced: c.forced }); });
+      clients.forEach(c => { if (c.voice) v[c.voice].push({ id: c.id, name: c.name, sharing: c.sharing, forced: c.forced, cam: c.cam }); });
       return v;
     };
-    const pushVoice = () => all({ t: "voice", voice: voiceState() });
+    const pushVoice = () => all({ t: "voice", voice: voiceState(),
+      online: [...clients.values()].filter(x => x.joined).map(x => ({ id: x.id, name: x.name })) });
     wss.on("connection", (ws, req) => {
       const c = { id: String(next++), name: "?", voice: null, sharing: false, forced: false,
-        host: false };
+        host: false, cam: false, joined: false };
       clients.set(ws, c);
       ws.on("message", raw => {
         let m; try { m = JSON.parse(raw); } catch { return; }
@@ -30,6 +31,7 @@ function startServer(port = 3000, token = "") {
           c.name = String(m.name || "Anônimo").slice(0, 24);
           c.host = !!m.token && m.token === hostToken;
           send(ws, { t: "welcome", id: c.id, host: c.host, text: TEXT, voiceCh: VOICE, history: hist, voice: voiceState() });
+          c.joined = true; pushVoice();
         } else if (m.t === "chat" && hist[m.ch]) {
           const msg = { ch: m.ch, name: c.name, text: String(m.text || "").slice(0, 1000), ts: Date.now() };
           if (!msg.text.trim()) return;
@@ -38,10 +40,14 @@ function startServer(port = 3000, token = "") {
         } else if (m.t === "vjoin" && VOICE.includes(m.ch)) {
           const ids = [];
           clients.forEach(o => { if (o !== c && o.voice === m.ch) ids.push(o.id); });
-          c.voice = m.ch; c.sharing = false;
+          c.voice = m.ch; c.sharing = false; c.cam = false;
           send(ws, { t: "vpeers", ids }); pushVoice();
-        } else if (m.t === "vleave") { c.voice = null; c.sharing = false; pushVoice(); }
+        } else if (m.t === "vleave") { c.voice = null; c.sharing = false; c.cam = false; pushVoice(); }
         else if (m.t === "share") { c.sharing = !!m.on; pushVoice(); }
+        else if (m.t === "cam") { c.cam = !!m.on; pushVoice(); }
+        else if (m.t === "kick" && c.host) {
+          clients.forEach((o, ows) => { if (o.id === m.id && !o.host) { send(ows, { t: "kicked" }); setTimeout(() => ows.close(), 250); } });
+        }
         else if (m.t === "hostmute" && c.host) {
           clients.forEach((o, ows) => { if (o.id === m.id) { o.forced = !!m.on; send(ows, { t: "forcemute", on: o.forced }); } });
           pushVoice();
