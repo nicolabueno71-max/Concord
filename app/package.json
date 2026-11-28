@@ -1,7 +1,7 @@
 {
   "name": "sala-dos-amigos",
   "productName": "Sala dos Amigos",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Chat e voz com compartilhamento de tela",
   "author": "Amigos",
   "main": "main.js",

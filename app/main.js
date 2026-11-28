@@ -94,13 +94,17 @@ function createWindow() {
   session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(["media", "display-capture", "fullscreen"].includes(p)));
   session.defaultSession.setDisplayMediaRequestHandler(async (req, callback) => {
     try {
-      const list = (await desktopCapturer.getSources({ types: ["screen", "window"] })).slice(0, 8);
-      const names = list.map(s => s.name.length > 60 ? s.name.slice(0, 57) + "…" : s.name);
-      const { response } = await dialog.showMessageBox(win, { type: "question", title: "Compartilhar",
-        message: "O que você quer compartilhar?", buttons: [...names, "Cancelar"], cancelId: names.length });
-      win.focus(); win.webContents.focus();
-      if (response >= list.length) return callback({});
-      const o = { video: list[response] };
+      const list = await desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 480, height: 270 }, fetchWindowIcons: true });
+      const items = list.filter(s => s.name && !s.thumbnail.isEmpty()).map(s => ({
+        id: s.id, name: s.name, screen: s.id.startsWith("screen:"),
+        thumb: s.thumbnail.toDataURL(),
+        icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null }));
+      win.webContents.send("pick-source", items);
+      const id = await new Promise(res => ipcMain.once("picked-source", (e, v) => res(v)));
+      win.webContents.focus();
+      const src = list.find(s => s.id === id);
+      if (!src) return callback({});
+      const o = { video: src };
       if (req.audioRequested && process.platform === "win32") o.audio = "loopback";
       callback(o);
     } catch (e) { callback({}); }

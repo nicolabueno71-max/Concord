@@ -113,6 +113,18 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
 #cfg input[type=range]{padding:0;accent-color:var(--acc);border:0;background:transparent}
 .hint{margin:0;font-size:.82rem;color:var(--mute)}
 .vu.o{margin-left:4px}.me .sm{margin-left:auto}
+#pick{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,8,16,.72);padding:20px}
+#pick .box{background:var(--side);border:1px solid var(--line);border-radius:20px;padding:24px;width:100%;max-width:900px;display:grid;gap:16px}
+#pick h3{margin:0;font-size:1.2rem}
+.tabs{display:flex;gap:8px}.tabs button{padding:8px 18px}.tabs button.act{background:var(--acc);color:#fff}
+#pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;max-height:56vh;overflow:auto;padding:2px}
+.pc{display:grid;gap:8px;padding:8px;background:var(--raise);border-radius:14px;text-align:left;font-weight:500;color:var(--ink)}
+.pc:hover,.pc:focus-visible{background:var(--raise2);box-shadow:0 0 0 2px var(--acc2)}
+.pc>img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000}
+.cap{display:flex;align-items:center;gap:8px;font-size:.86rem;min-width:0}
+.cap .ico{width:18px;height:18px;border-radius:4px;flex:none}
+.cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow{display:flex;justify-content:flex-end}.pempty{color:var(--mute);padding:24px;text-align:center;grid-column:1/-1}
 </style></head><body>
 <div id="login">
   <section class="hero">
@@ -154,6 +166,12 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
   </main>
 </div>
 <div id="dlg" hidden><div class="box"><p id="dlgT"></p><button id="dlgOk">OK</button></div></div>
+<div id="pick" hidden><div class="box big">
+  <h3>O que você quer compartilhar?</h3>
+  <div class="tabs"><button class="g act" id="tabS">Telas</button><button class="g" id="tabW">Janelas</button></div>
+  <div id="pgrid"></div>
+  <div class="prow"><button class="g" id="pCancel">Cancelar</button></div>
+</div></div>
 <div id="cfg" hidden><div class="box wide">
   <h3>Ajustes de áudio e vídeo</h3>
   <label>Microfone<select id="dMic"></select></label>
@@ -166,13 +184,14 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;bac
   <label>Sensibilidade do filtro: <span id="cThrV"></span><input type="range" id="cThr" min="-70" max="-30" step="1"></label>
   <label>Velocidade de envio (upload) da minha internet
     <select id="cUp"><option value="5">Até 5 Mbps</option><option value="10">10 Mbps</option><option value="20">20 Mbps</option><option value="50">50 Mbps</option><option value="100">100 Mbps ou mais</option></select></label>
+  <label>Abaixar o som do PC quando alguém falar: <span id="cDuckV"></span><input type="range" id="cDuck" min="0" max="100" step="5"></label>
   <label class="chk"><input type="checkbox" id="cHd"> Manter 1080p sempre (exige upload alto e PC forte)</label>
   <p class="hint">A qualidade da tela se ajusta sozinha ao número de espectadores, respeitando esse limite.</p>
   <button id="cClose">Fechar</button>
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
-const cfg=Object.assign({mic:"",out:"",cam:"",ns:true,echo:true,agc:true,gate:false,thr:-55,up:10,hd:false},(()=>{try{return JSON.parse(localStorage.cfg||"{}");}catch(e){return {};}})());
+const cfg=Object.assign({mic:"",out:"",cam:"",ns:true,echo:true,agc:true,gate:false,thr:-55,up:10,hd:false,duck:90},(()=>{try{return JSON.parse(localStorage.cfg||"{}");}catch(e){return {};}})());
 const ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"},
   {urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443","turns:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}];
 let cam=null,rawMic=null,actx=null,gateT=null,kicked=false,online=[],hostToken="",isHost=false,forced=false,selfMuted=false,ws,myId,myName,textCh=[],voiceCh=[],curText="geral",curVoice=null,voice={},hist={},peers={},mic=null,screen=null,tiles={};
@@ -189,7 +208,7 @@ $("lf").onsubmit=e=>{e.preventDefault();
   ws=new WebSocket(u);
   ws.onopen=()=>send({t:"join",name:myName,token:hostToken});
   ws.onmessage=e=>handle(JSON.parse(e.data));
-  ws.onerror=()=>$("err").textContent="Não consegui conectar. Confira o endereço (o servidor gratuito pode levar 1 minuto para acordar).";
+  ws.onerror=()=>$("err").textContent="Não consegui conectar. Confira o endereço.";
   ws.onclose=()=>{if(myId&&!kicked){say("Conexão perdida.",()=>location.reload());}};
 };
 
@@ -290,12 +309,12 @@ $("bMute").onclick=()=>{if(forced){say("O anfitrião mutou você.");return;}self
 $("bShare").onclick=async()=>{
   if(screen)return stopShare();
   try{screen=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:60}},audio:$("sAud").checked});}catch(e){screen=null;return;}
-  const tr=screen.getVideoTracks()[0];tr.contentHint=$("qual").value;tr.onended=()=>stopShare();
+  const tr=screen.getVideoTracks()[0];tr.contentHint=$("qual").value;tr.onended=()=>stopShare();setupPcAudio();
   Object.values(peers).forEach(attachLocal);adapt();
   send({t:"share",on:true});$("bShare").textContent="Parar de compartilhar";$("bShare").classList.add("on");renderStage();
 };
 function stopShare(silent){
-  if(!screen)return;screen.getTracks().forEach(t=>t.stop());screen=null;
+  if(!screen)return;stopDuck();screen.getTracks().forEach(t=>t.stop());screen=null;
   Object.values(peers).forEach(p=>{p.vS&&p.vS.replaceTrack(null);p.sS&&p.sS.replaceTrack(null);});
   if(!silent)send({t:"share",on:false});$("bShare").textContent="Compartilhar tela";$("bShare").classList.remove("on");renderStage();
 }
@@ -318,6 +337,55 @@ function fs(el){
   Promise.resolve(r).catch(()=>el.classList.add("full"));
 }
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".tile.full").forEach(t=>t.classList.remove("full"));});
+/* seletor de tela/janela (Electron) */
+let pickList=[],pickTab="screen";
+function pickName(it){if(!it.screen)return it.name;const m=it.name.match(/(\d+)/);return it.name==="Entire Screen"?"Tela inteira":(m?"Tela "+m[1]:it.name);}
+function renderPick(){
+  $("tabS").classList.toggle("act",pickTab==="screen");$("tabW").classList.toggle("act",pickTab==="window");
+  const g=$("pgrid");g.innerHTML="";const items=pickList.filter(x=>x.screen===(pickTab==="screen"));
+  if(!items.length){const e=document.createElement("div");e.className="pempty";e.textContent=pickTab==="screen"?"Nenhuma tela encontrada.":"Nenhuma janela aberta encontrada.";g.appendChild(e);return;}
+  items.forEach(it=>{
+    const c=document.createElement("button");c.type="button";c.className="pc";
+    const im=document.createElement("img");im.src=it.thumb;im.alt="";
+    const cap=document.createElement("div");cap.className="cap";
+    if(it.icon){const ic=document.createElement("img");ic.src=it.icon;ic.alt="";ic.className="ico";cap.append(ic);}
+    const t=document.createElement("span");t.textContent=pickName(it);cap.append(t);
+    c.append(im,cap);c.onclick=()=>{$("pick").hidden=true;window.host.pickSource(it.id);};g.appendChild(c);
+  });
+}
+function openPick(list){pickList=list;pickTab=list.some(x=>x.screen)?"screen":"window";renderPick();$("pick").hidden=false;}
+$("tabS").onclick=()=>{pickTab="screen";renderPick();};
+$("tabW").onclick=()=>{pickTab="window";renderPick();};
+$("pCancel").onclick=()=>{$("pick").hidden=true;window.host.pickSource(null);};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("pick").hidden)$("pCancel").click();});
+if(window.host&&window.host.onPickSource)window.host.onPickSource(openPick);
+
+/* áudio do PC: abaixa automaticamente quando alguém fala (evita voz duplicada) */
+let duckCtx=null,duckT=null;
+function stopDuck(){if(duckT){clearInterval(duckT);duckT=null;}if(duckCtx){duckCtx.close().catch(()=>{});duckCtx=null;}}
+function setupPcAudio(){
+  const sa=screen&&screen.getAudioTracks()[0];if(!sa)return;
+  stopDuck();
+  duckCtx=new (window.AudioContext||window.webkitAudioContext)();duckCtx.resume&&duckCtx.resume();
+  const g=duckCtx.createGain(),dest=duckCtx.createMediaStreamDestination();
+  duckCtx.createMediaStreamSource(new MediaStream([sa])).connect(g);g.connect(dest);
+  screen._aout=dest.stream.getAudioTracks()[0];
+  const taps=new Map(),buf=new Float32Array(1024);let hold=0;
+  const level=a=>{a.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];return Math.sqrt(s/buf.length);};
+  const mk=tk=>{const a=duckCtx.createAnalyser();a.fftSize=1024;duckCtx.createMediaStreamSource(new MediaStream([tk])).connect(a);return a;};
+  duckT=setInterval(()=>{
+    if(!duckCtx)return;const live=new Set();let loud=false;
+    Object.values(peers).forEach(p=>{
+      const tk=p.audio.srcObject&&p.audio.srcObject.getAudioTracks()[0];if(!tk)return;live.add(tk.id);
+      if(!taps.has(tk.id))taps.set(tk.id,mk(tk));if(level(taps.get(tk.id))>0.008)loud=true;
+    });
+    if(rawMic&&!(selfMuted||forced)){const tk=rawMic.getAudioTracks()[0];
+      if(tk){live.add(tk.id);if(!taps.has(tk.id))taps.set(tk.id,mk(tk));if(level(taps.get(tk.id))>0.01)loud=true;}}
+    taps.forEach((a,id)=>{if(!live.has(id))taps.delete(id);});
+    const now=Date.now();if(loud)hold=now+350;const duck=now<hold;
+    g.gain.setTargetAtTime(duck?Math.max(0,1-cfg.duck/100):1,duckCtx.currentTime,duck?0.03:0.25);
+  },30);
+}
 function applySink(p){[p.audio,p.saudio].forEach(a=>{if(a&&a.setSinkId)a.setSinkId(cfg.out||"").catch(()=>{});});}
 function saveCfg(){try{localStorage.cfg=JSON.stringify(cfg);}catch(e){}}
 
@@ -390,7 +458,7 @@ async function fillDevices(){
 }
 $("bCfg").onclick=()=>{
   $("cNs").checked=cfg.ns;$("cEcho").checked=cfg.echo;$("cAgc").checked=cfg.agc;$("cGate").checked=cfg.gate;
-  $("cHd").checked=cfg.hd;$("cThr").value=cfg.thr;$("cThrV").textContent=cfg.thr+" dB";$("cUp").value=String(cfg.up);
+  $("cHd").checked=cfg.hd;$("cDuck").value=cfg.duck;$("cDuckV").textContent=cfg.duck+"%";$("cThr").value=cfg.thr;$("cThrV").textContent=cfg.thr+" dB";$("cUp").value=String(cfg.up);
   $("dOutL").hidden=!(window.HTMLMediaElement&&HTMLMediaElement.prototype.setSinkId);
   $("cfg").hidden=false;fillDevices();
 };
@@ -400,6 +468,7 @@ $("dOut").onchange=e=>{cfg.out=e.target.value;saveCfg();Object.values(peers).for
 $("dCam").onchange=e=>{cfg.cam=e.target.value;saveCfg();if(cam)startCam();};
 ["cNs","cEcho","cAgc","cGate"].forEach(id=>{$(id).onchange=()=>{cfg.ns=$("cNs").checked;cfg.echo=$("cEcho").checked;cfg.agc=$("cAgc").checked;cfg.gate=$("cGate").checked;saveCfg();restartMic();};});
 $("cThr").oninput=e=>{cfg.thr=+e.target.value;$("cThrV").textContent=cfg.thr+" dB";saveCfg();};
+$("cDuck").oninput=e=>{cfg.duck=+e.target.value;$("cDuckV").textContent=cfg.duck+"%";saveCfg();};
 $("cHd").onchange=e=>{cfg.hd=e.target.checked;saveCfg();adapt();};
 $("cUp").onchange=e=>{cfg.up=+e.target.value;saveCfg();adapt();};
 $("qual").onchange=()=>adapt();
@@ -461,7 +530,7 @@ function makePeer(id,initiator){
 function attachLocal(p){
   if(mic&&p.aS)p.aS.replaceTrack(mic.getAudioTracks()[0]);
   if(screen&&p.vS)p.vS.replaceTrack(screen.getVideoTracks()[0]);
-  const sa=screen&&screen.getAudioTracks()[0];if(sa&&p.sS)p.sS.replaceTrack(sa);
+  const sa=screen&&(screen._aout||screen.getAudioTracks()[0]);if(sa&&p.sS)p.sS.replaceTrack(sa);
   if(cam&&p.cS)p.cS.replaceTrack(cam.getVideoTracks()[0]);
   tune(p);
 }
