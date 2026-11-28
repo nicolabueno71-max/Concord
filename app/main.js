@@ -22,7 +22,9 @@ function createWindow() {
       const { response } = await dialog.showMessageBox(win, { type: "question", title: "Compartilhar",
         message: "O que você quer compartilhar?", buttons: [...names, "Cancelar"], cancelId: names.length });
       if (response >= list.length) return callback({});
-      callback({ video: list[response] });
+      const o = { video: list[response] };
+      if (req.audioRequested && process.platform === "win32") o.audio = "loopback";
+      callback(o);
     } catch (e) { callback({}); }
   });
   win.loadFile("index.html");

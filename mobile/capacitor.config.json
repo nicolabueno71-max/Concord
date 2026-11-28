@@ -1,0 +1,6 @@
+{
+  "appId": "com.amigos.saladosamigos",
+  "appName": "Sala dos Amigos",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true }
+}

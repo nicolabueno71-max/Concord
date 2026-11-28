@@ -1,24 +1,24 @@
-SALA DOS AMIGOS - um unico programa (.exe), sem servidor separado
+SALA DOS AMIGOS v1.1 - Windows + Android
 
-GERAR O .EXE (sem instalar nada no seu PC)
- 1. Crie conta gratis em github.com > New repository (nome: sala-dos-amigos).
- 2. Envie todo o conteudo desta pasta (incluindo a pasta oculta .github).
-    Se .github nao subir arrastando: Add file > Create new file, digite
-    .github/workflows/build.yml e cole o conteudo do build.yml.
- 3. Aba "Actions": espere ficar verde (3 a 5 min) e baixe "SalaDosAmigos-Windows" em Artifacts.
- 4. Dentro do zip baixado ha um "Sala dos Amigos Setup 1.0.0.exe". Mande para os amigos.
-    Cada um da dois cliques e ele instala sozinho e abre.
+NOVIDADES
+ 1. Transmissao em ate 1080p / 60 fps, com opcao Fluidez (jogos) ou Nitidez (texto).
+ 2. Tela cheia: botao "Tela cheia" no video ou duplo clique. Esc sai.
+ 3. Audio do PC na transmissao (Windows): marque "Incluir audio do PC" antes de compartilhar.
+ 4. O anfitriao (quem clicou em "Criar servidor neste PC") ve um botao Mutar/Desmutar ao lado dos outros na sala de voz.
+ 5. Versao Android (APK).
 
-COMO USAR
- - UM amigo (o anfitriao) clica em "Criar servidor neste PC". O app mostra o endereco (IP) dele.
- - Os outros digitam esse IP em "Endereco de quem criou o servidor" e clicam em Entrar.
- - O anfitriao precisa deixar o app aberto.
- - Se o Windows perguntar sobre o Firewall, clique em Permitir.
+GERAR OS APPS NO GITHUB
+ - Suba TODO o conteudo desta pasta no repositorio (substitua os arquivos antigos), incluindo .github, app e mobile.
+ - Aba Actions: dois builds rodam sozinhos ("windows" e "android").
+ - Quando ficarem verdes, baixe em Artifacts:
+     SalaDosAmigos-Windows  -> instalador .exe
+     SalaDosAmigos-Android  -> app-debug.apk
 
-REDE
- - Funciona direto se todos estiverem na MESMA rede (mesmo Wi-Fi/roteador).
- - Em redes diferentes (internet), o anfitriao precisa de um IP alcancavel: libere a porta 3000
-   no roteador (redirecionamento de porta) e os amigos usam o IP publico dele,
-   ou todos usam uma VPN de jogos como Radmin VPN ou Tailscale e usam o IP da VPN.
+INSTALAR NO CELULAR (Android)
+ - Envie o app-debug.apk ao celular, abra e permita "instalar apps desconhecidos".
+ - Digite o IP do anfitriao (mesmo Wi-Fi ou VPN) e entre. No celular nao da para criar servidor nem compartilhar tela,
+   mas da para conversar, ouvir e assistir as transmissoes. iPhone nao e suportado.
 
-OBS: o Windows pode mostrar "protegeu seu PC" (app sem assinatura): Mais informacoes > Executar assim mesmo.
+OBSERVACAO SOBRE AUDIO DO PC
+ - O audio do computador inclui a voz dos amigos que voce esta ouvindo: eles podem ouvir eco de si mesmos.
+   Use a opcao so quando for transmitir video/jogo com som.
