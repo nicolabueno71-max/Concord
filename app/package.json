@@ -1,7 +1,7 @@
 {
   "name": "klap",
   "productName": "Klap",
-  "version": "1.9.0",
+  "version": "1.9.2",
   "description": "Chat e voz com compartilhamento de tela",
   "author": "Amigos",
   "main": "main.js",
