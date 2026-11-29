@@ -1,7 +1,7 @@
 {
   "name": "klap",
   "productName": "Klap",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Klap - conversa, voz e tela com seus amigos",
   "author": "Amigos",
   "main": "main.js",
