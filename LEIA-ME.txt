@@ -1,26 +1,25 @@
-KLAP 2.0 - contas, servidores, convites, atualizacao automatica
+KLAP 2.1
 
-PASSO 1 - Banco de dados (Neon, gratis)
-  1. neon.tech > Sign up (pode entrar com Google ou GitHub).
-  2. Create project (nome: klap). Na tela do projeto, copie a "Connection string"
-     (comeca com postgresql://... e termina com sslmode=require).
+1) CONFIGURAR O ENDERECO DO SERVIDOR (uma vez so, para todo mundo)
+   Abra app/config.js e coloque o endereco do Render entre as aspas:
+     window.KLAP_SERVER = "https://klap.onrender.com";
+   Aumente "version" em app/package.json (ex: 2.1.0 -> 2.1.1) e envie ao GitHub.
+   O build publica a atualizacao e todo Klap instalado recebe sozinho.
 
-PASSO 2 - Servidor (Render, gratis)
-  1. Suba esta pasta inteira no seu repositorio do GitHub (Add file > Upload files).
-  2. render.com > entre com o GitHub > New + > Blueprint > escolha o repositorio > Apply.
-  3. Quando pedir DATABASE_URL, cole a connection string do Neon.
-  4. Quando terminar, copie o endereco do servico (ex: https://klap.onrender.com).
-  5. Opcional, para nao dormir: uptimerobot.com > Add New Monitor > HTTP(s) > esse endereco > 5 minutos.
+2) LOGIN COM GOOGLE (opcional)
+   console.cloud.google.com > novo projeto > "APIs e servicos" > "Tela de permissao OAuth"
+   (Externo; adicione seu e-mail como usuario de teste, ou publique o app) >
+   "Credenciais" > Criar credenciais > ID do cliente OAuth > tipo "App para computador".
+   - No Render (Environment), crie GOOGLE_CLIENT_ID com o ID do cliente.
+   - Em app/config.js preencha KLAP_GOOGLE_ID e KLAP_GOOGLE_SECRET.
+   Publique uma nova versao. O botao "Entrar com o Google" aparece na tela de entrada.
 
-PASSO 3 - App
-  1. O repositorio do GitHub precisa ser PUBLICO (Settings > Danger Zone > Change visibility),
-     senao o atualizador automatico nao consegue baixar as versoes.
-  2. Aba Actions: espere o build ficar verde. Ele cria uma "Release" com o instalador.
-  3. Em Artifacts (ou na Release) baixe o instalador "Klap Setup 2.0.0.exe" e instale.
-  4. No Klap: "Servidor do Klap" > cole o endereco do Render > Criar uma conta.
+3) SOBREPOSICAO NO JOGO
+   Ajustes > "Sobreposicao no jogo". Mostra quem esta na call por cima de jogos em janela
+   ou em tela cheia sem bordas. Nao aparece em jogos em tela cheia exclusiva.
 
-COMO LANCAR UMA ATUALIZACAO
-  1. Em app/package.json aumente o numero de "version" (ex: 2.0.0 para 2.0.1).
-  2. Envie os arquivos alterados ao GitHub. O build publica a nova versao sozinho.
-  3. Todo Klap instalado confere ao abrir, baixa, instala e reabre sozinho.
-  (Se nao aumentar a versao, nada e publicado.)
+4) ATUALIZACOES
+   Aumente "version" em app/package.json e envie. Sem aumentar, nada e publicado.
+   O repositorio precisa ser PUBLICO.
+
+5) BANCO E SERVIDOR (Neon + Render): veja o guia anterior; o banco se atualiza sozinho.

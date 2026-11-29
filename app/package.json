@@ -1,7 +1,7 @@
 {
   "name": "klap",
   "productName": "Klap",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Klap - conversa, voz e tela com seus amigos",
   "author": "Amigos",
   "main": "main.js",
@@ -23,6 +23,8 @@
       "preload.js",
       "index.html",
       "updater.html",
+      "overlay.html",
+      "config.js",
       "package.json",
       "build/icon.png"
     ],
@@ -46,6 +48,12 @@
       "uninstallerSidebar": "build/uninstallerSidebar.bmp",
       "installerHeader": "build/installerHeader.bmp",
       "uninstallDisplayName": "Klap"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ]
   }
 }
