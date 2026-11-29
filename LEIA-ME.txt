@@ -1,19 +1,26 @@
-SALA DOS AMIGOS v1.3 - sem VPN, sem mexer no roteador
+KLAP 2.0 - contas, servidores, convites, atualizacao automatica
 
-COMO USAR
- 1. O anfitriao abre o app, digita o nome e clica em "Criar servidor neste PC".
- 2. O app abre um tunel gratuito da Cloudflare e mostra um endereco do tipo
-    https://alguma-coisa.trycloudflare.com (ja copiado para a area de transferencia).
- 3. Os amigos colam esse endereco no campo "Endereco" e clicam em Entrar (PC ou celular).
+PASSO 1 - Banco de dados (Neon, gratis)
+  1. neon.tech > Sign up (pode entrar com Google ou GitHub).
+  2. Create project (nome: klap). Na tela do projeto, copie a "Connection string"
+     (comeca com postgresql://... e termina com sslmode=require).
 
-OBSERVACOES
- - O endereco muda toda vez que o anfitriao cria o servidor. Mande o novo endereco.
- - O anfitriao precisa deixar o app aberto e o PC ligado.
- - O tunel gratuito (trycloudflare) nao tem garantia de disponibilidade.
- - Chat e sinalizacao passam pelo tunel; voz e video vao direto entre os PCs.
-   Em redes mais restritas pode ser necessario um servidor de retransmissao (TURN); o app
-   ja tenta um servico gratuito publico, mas ele nao e garantido.
+PASSO 2 - Servidor (Render, gratis)
+  1. Suba esta pasta inteira no seu repositorio do GitHub (Add file > Upload files).
+  2. render.com > entre com o GitHub > New + > Blueprint > escolha o repositorio > Apply.
+  3. Quando pedir DATABASE_URL, cole a connection string do Neon.
+  4. Quando terminar, copie o endereco do servico (ex: https://klap.onrender.com).
+  5. Opcional, para nao dormir: uptimerobot.com > Add New Monitor > HTTP(s) > esse endereco > 5 minutos.
 
-GERAR OS APPS NO GITHUB
- - Suba TODO o conteudo desta pasta no repositorio (incluindo .github, app e mobile).
- - Aba Actions: o build baixa o cloudflared sozinho e gera o instalador .exe e o .apk.
+PASSO 3 - App
+  1. O repositorio do GitHub precisa ser PUBLICO (Settings > Danger Zone > Change visibility),
+     senao o atualizador automatico nao consegue baixar as versoes.
+  2. Aba Actions: espere o build ficar verde. Ele cria uma "Release" com o instalador.
+  3. Em Artifacts (ou na Release) baixe o instalador "Klap Setup 2.0.0.exe" e instale.
+  4. No Klap: "Servidor do Klap" > cole o endereco do Render > Criar uma conta.
+
+COMO LANCAR UMA ATUALIZACAO
+  1. Em app/package.json aumente o numero de "version" (ex: 2.0.0 para 2.0.1).
+  2. Envie os arquivos alterados ao GitHub. O build publica a nova versao sozinho.
+  3. Todo Klap instalado confere ao abrir, baixa, instala e reabre sozinho.
+  (Se nao aumentar a versao, nada e publicado.)

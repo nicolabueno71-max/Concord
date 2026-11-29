@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: klap
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    plan: free
+    envVars:
+      - key: DATABASE_URL
+        sync: false

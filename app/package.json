@@ -1,19 +1,35 @@
 {
   "name": "klap",
   "productName": "Klap",
-  "version": "1.9.3",
-  "description": "Chat e voz com compartilhamento de tela",
+  "version": "2.0.0",
+  "description": "Klap - conversa, voz e tela com seus amigos",
   "author": "Amigos",
   "main": "main.js",
-  "scripts": { "start": "electron ." },
-  "dependencies": { "ws": "8.18.0" },
-  "devDependencies": { "electron": "33.2.1", "electron-builder": "25.1.8" },
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.0"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
   "build": {
     "appId": "com.amigos.klap",
     "productName": "Klap",
-    "files": ["main.js", "preload.js", "server.js", "index.html", "package.json", "build/icon.png"],
-    "win": { "target": "nsis", "icon": "build/icon.ico" },
-    "extraResources": [{ "from": "bin/cloudflared.exe", "to": "cloudflared.exe" }],
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "updater.html",
+      "package.json",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -23,8 +39,12 @@
       "shortcutName": "Klap",
       "runAfterFinish": true,
       "language": "1046",
+      "deleteAppDataOnUninstall": false,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
       "uninstallDisplayName": "Klap"
     }
   }
