@@ -129,4 +129,3 @@ jobs:
         with:
           name: Klap-Android
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
-
