@@ -3,6 +3,7 @@ const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
+const { spawn, execFile } = require("child_process");
 let autoUpdater = null;
 try { autoUpdater = require("electron-updater").autoUpdater; } catch (e) { /* sem atualizador no modo de desenvolvimento */ }
 
@@ -11,7 +12,7 @@ app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 app.setAppUserModelId("com.amigos.klap");
 
-let mainWin = null, ov = null, ovData = null, ovPos = "tl";
+let mainWin = null, ov = null, ovData = null, ovPos = "tl", game = null, watcher = null;
 const preload = path.join(__dirname, "preload.js");
 
 /* ---------- sobreposição (mostra quem está falando por cima dos jogos) ---------- */
@@ -31,7 +32,7 @@ function ensureOverlay() {
 }
 function refreshOverlay() {
   const focused = mainWin && !mainWin.isDestroyed() && mainWin.isFocused();
-  const show = ovData && ovData.on && ovData.members && ovData.members.length && !focused;
+  const show = ovData && ovData.on && ovData.members && ovData.members.length && !focused && !!game;
   if (!show) { if (ov && !ov.isDestroyed()) ov.hide(); return; }
   const w = ensureOverlay();
   w.setBounds(ovBounds(ovPos));
@@ -39,6 +40,92 @@ function refreshOverlay() {
   if (!w.isVisible()) w.showInactive();
 }
 ipcMain.on("overlay", (e, d) => { ovData = d; if (d && d.pos) ovPos = d.pos; refreshOverlay(); });
+
+/* ---------- detecção de jogo (janela em primeiro plano) ---------- */
+const NOT_GAMES = new Set(["klap","explorer","chrome","msedge","firefox","opera","brave","vivaldi","iexplore","vlc","mpc-hc","mpc-hc64","potplayermini64","spotify",
+  "discord","teams","ms-teams","zoom","obs64","obs32","code","devenv","powerpnt","winword","excel","outlook","taskmgr","searchhost","startmenuexperiencehost",
+  "shellexperiencehost","applicationframehost","systemsettings","mstsc","notepad","cmd","powershell","windowsterminal","wt","slack","telegram","whatsapp","steam",
+  "steamwebhelper","epicgameslauncher","battle.net","galaxyclient","origin","eadesktop","riotclientservices","riotclientux","ubisoftconnect","upc","lockapp","logonui"]);
+const GAME_PATH = /(steamapps[\\\/]common|epic games|riot games|battle\.net|gog galaxy[\\\/]games|ubisoft game launcher[\\\/]games|ea games|origin games|rockstar games|xboxgames)/i;
+const PS_SCRIPT = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class KW {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+}
+'@
+while ($true) {
+  try {
+    $h = [KW]::GetForegroundWindow()
+    $procId = [uint32]0
+    [void][KW]::GetWindowThreadProcessId($h, [ref]$procId)
+    $p = Get-Process -Id $procId
+    $r = New-Object KW+RECT
+    [void][KW]::GetWindowRect($h, [ref]$r)
+    $b = [System.Windows.Forms.Screen]::FromHandle($h).Bounds
+    $full = ($r.L -le $b.Left + 1) -and ($r.T -le $b.Top + 1) -and ($r.R -ge $b.Right - 1) -and ($r.B -ge $b.Bottom - 1)
+    $path = ''; $prod = ''; $title = ''
+    try { $path = $p.Path } catch {}
+    try { $prod = $p.MainModule.FileVersionInfo.ProductName } catch {}
+    try { $title = $p.MainWindowTitle } catch {}
+    $o = @{ name = $p.ProcessName; title = $title; path = $path; full = $full; product = $prod }
+    [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress))
+    [Console]::Out.Flush()
+  } catch {}
+  Start-Sleep -Seconds 2
+}`;
+function gameFrom(d) {
+  const n = String(d.name || "").toLowerCase();
+  if (!n || NOT_GAMES.has(n)) return null;
+  const p = String(d.path || "");
+  if (!(d.full || GAME_PATH.test(p))) return null;
+  let title = (/steamapps[\\\/]common[\\\/]([^\\\/]+)/i.exec(p) || [])[1] || "";
+  if (!title) title = String(d.title || "").trim() || String(d.product || "").trim() || d.name;
+  return { name: title.slice(0, 60), exe: p, key: n };
+}
+let candKey = null, candCount = 0, idleCount = 0;
+async function onForeground(d) {
+  const g = gameFrom(d);
+  if (g) {
+    idleCount = 0;
+    if (game && game.key === g.key) return;
+    if (candKey === g.key) candCount++; else { candKey = g.key; candCount = 1; }
+    if (candCount < 2) return;
+    let icon = "";
+    try { if (g.exe) { const img = await app.getFileIcon(g.exe, { size: "normal" }); icon = img.resize({ width: 32, height: 32 }).toDataURL(); if (icon.length > 13000) icon = ""; } } catch (e) { /* sem ícone */ }
+    game = { name: g.name, icon, key: g.key };
+  } else {
+    candKey = null; candCount = 0;
+    if (!game) return;
+    if (++idleCount < 2) return;
+    game = null; idleCount = 0;
+  }
+  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("game", game ? { name: game.name, icon: game.icon } : null);
+  refreshOverlay();
+}
+function startGameWatcher() {
+  if (process.platform !== "win32" || watcher) return;
+  try {
+    watcher = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(PS_SCRIPT, "utf16le").toString("base64")], { windowsHide: true });
+    let buf = "";
+    watcher.stdout.on("data", chunk => {
+      buf += chunk.toString("utf8");
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) { try { onForeground(JSON.parse(line)); } catch (e) { /* linha inválida */ } } }
+    });
+    watcher.on("exit", () => { watcher = null; });
+    watcher.on("error", () => { watcher = null; });
+  } catch (e) { watcher = null; }
+}
+ipcMain.handle("game-now", () => game ? { name: game.name, icon: game.icon } : null);
+ipcMain.on("app-version", e => { e.returnValue = app.getVersion(); });
+app.on("before-quit", () => { if (watcher) { try { watcher.kill(); } catch (e) { /* ignora */ } } });
 
 /* ---------- login com o Google (navegador padrão + PKCE) ---------- */
 ipcMain.handle("google-login", async (e, o) => {
@@ -82,13 +169,14 @@ function fixShortcuts() {
     if (!fs.existsSync(l)) continue;
     try { shell.writeShortcutLink(l, "update", { icon, iconIndex: 0 }); } catch (e) { /* ignora */ }
   }
+  try { execFile(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "ie4uinit.exe"), ["-show"], () => {}); } catch (e) { /* ignora */ }
 }
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1180, height: 760, minWidth: 420, minHeight: 520, title: "Klap",
     icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true, backgroundColor: "#0f1523",
-    webPreferences: { backgroundThrottling: false, contextIsolation: true, preload }
+    webPreferences: { backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required", contextIsolation: true, preload }
   });
   mainWin = win;
   session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(["media", "display-capture", "fullscreen"].includes(p)));
@@ -117,29 +205,76 @@ function createWindow() {
   return win;
 }
 
+// ---------- atualizações automáticas ----------
+let upd = { state: "idle", version: null, error: null };
+let uiSay = () => {};
+function ulog(msg) { try { fs.appendFileSync(path.join(app.getPath("userData"), "updater.log"), new Date().toISOString() + " " + msg + "\n"); } catch (e) { /* ignora */ } }
+function friendly(e) {
+  const t = String((e && e.message) || e || "");
+  if (/ENOTFOUND|ECONN|ETIMEDOUT|ERR_INTERNET|ERR_NAME|network|net::/i.test(t)) return "Sem conexão com a internet para procurar atualizações.";
+  if (/404|not found|latest\.yml|cannot find|releases\.atom|403|401/i.test(t))
+    return "Não encontrei a atualização no GitHub. Confira se o repositório está PÚBLICO e se a versão foi publicada em Releases.";
+  return t.slice(0, 220) || "erro desconhecido";
+}
+async function diagnose(e) {
+  const base = friendly(e);
+  try {
+    const f = path.join(process.resourcesPath, "app-update.yml");
+    if (!fs.existsSync(f)) return "Este instalador foi gerado sem a configuração de atualização (app-update.yml). Instale o instalador mais novo, da página Releases do GitHub.";
+    const y = fs.readFileSync(f, "utf8");
+    const owner = (/owner:\s*(\S+)/.exec(y) || [])[1], repo = (/repo:\s*(\S+)/.exec(y) || [])[1];
+    if (!owner || !repo) return base;
+    const r = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest", { headers: { "User-Agent": "klap-updater" } });
+    if (r.status === 404) return "O GitHub respondeu 404 para " + owner + "/" + repo + ": o repositório está PRIVADO ou ainda não tem nenhuma Release publicada.";
+    if (!r.ok) return "O GitHub respondeu " + r.status + " ao procurar a atualização.";
+    const j = await r.json();
+    return "Última Release no GitHub: " + j.tag_name + " (instalada: " + app.getVersion() + "). " + base;
+  } catch (x) { return base; }
+}
+function setupUpdater() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on("checking-for-update", () => { upd.state = "checking"; ulog("procurando atualização (versão atual " + app.getVersion() + ")"); uiSay({ state: "checking" }); });
+  autoUpdater.on("update-available", i => { upd = { state: "downloading", version: i.version, error: null }; ulog("baixando " + i.version); uiSay({ state: "downloading", version: i.version, pct: 0 }); });
+  autoUpdater.on("download-progress", p => uiSay({ state: "downloading", pct: Math.round(p.percent) }));
+  autoUpdater.on("update-downloaded", () => { upd.state = "downloaded"; ulog("baixada; instalando"); uiSay({ state: "installing" }); setTimeout(() => autoUpdater.quitAndInstall(true, true), 1200); });
+  autoUpdater.on("update-not-available", () => { upd = { state: "latest", version: app.getVersion(), error: null }; ulog("sem novidades"); uiSay({ state: "latest" }); });
+  autoUpdater.on("error", e => { ulog("erro: " + ((e && e.stack) || e)); diagnose(e).then(msg => { upd = { state: "error", version: null, error: msg }; ulog("diagnóstico: " + msg); uiSay({ state: "error", msg }); }); });
+}
+ipcMain.handle("update-status", () => ({ current: app.getVersion(), packaged: app.isPackaged, ...upd }));
+ipcMain.handle("update-check", async () => {
+  if (!app.isPackaged || !autoUpdater) return { current: app.getVersion(), error: "A verificação só funciona no Klap instalado pelo instalador." };
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    return { current: app.getVersion(), latest: r && r.updateInfo ? r.updateInfo.version : null };
+  } catch (e) { ulog("erro: " + ((e && e.stack) || e)); const msg = await diagnose(e); upd = { state: "error", version: null, error: msg }; return { current: app.getVersion(), error: msg }; }
+});
+
 // A cada abertura: confere se há versão nova, baixa, instala e reabre sozinho.
 function startWithUpdates() {
   if (!app.isPackaged || !autoUpdater) { createWindow(); return; }
+  setupUpdater();
   const sp = new BrowserWindow({
     width: 400, height: 280, frame: false, resizable: false, center: true, show: false, backgroundColor: "#151c2e",
     icon: path.join(__dirname, "build", "icon.png"), webPreferences: { contextIsolation: true, preload }
   });
   sp.once("ready-to-show", () => sp.show());
   sp.loadFile("updater.html");
-  const say = d => { if (!sp.isDestroyed()) sp.webContents.send("upd", d); };
   let done = false, busy = false;
-  const go = () => { if (done) return; done = true; createWindow(); if (!sp.isDestroyed()) sp.close(); };
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.on("checking-for-update", () => say({ state: "checking" }));
-  autoUpdater.on("update-available", i => { busy = true; say({ state: "downloading", version: i.version, pct: 0 }); });
-  autoUpdater.on("download-progress", p => say({ state: "downloading", pct: Math.round(p.percent) }));
-  autoUpdater.on("update-downloaded", () => { say({ state: "installing" }); setTimeout(() => autoUpdater.quitAndInstall(true, true), 1200); });
-  autoUpdater.on("update-not-available", go);
-  autoUpdater.on("error", () => go());
-  setTimeout(() => { if (!busy) go(); }, 12000);
-  autoUpdater.checkForUpdates().catch(go);
+  const go = () => {
+    if (done) return; done = true; createWindow(); if (!sp.isDestroyed()) sp.close();
+    uiSay = d => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("upd-ui", d); };
+  };
+  uiSay = d => {
+    if (!sp.isDestroyed()) sp.webContents.send("upd", d);
+    if (d.state === "downloading") busy = true;
+    if (d.state === "latest") go();
+    if (d.state === "error") setTimeout(go, 4500);
+  };
+  setTimeout(() => { if (!busy && !done) go(); }, 15000);
+  ulog("iniciando o Klap " + app.getVersion());
+  autoUpdater.checkForUpdates().catch(e => { ulog("erro: " + e); diagnose(e).then(msg => { upd = { state: "error", version: null, error: msg }; uiSay({ state: "error", msg }); }); });
 }
 
-app.whenReady().then(startWithUpdates);
+app.whenReady().then(() => { startGameWatcher(); startWithUpdates(); });
 app.on("window-all-closed", () => app.quit());

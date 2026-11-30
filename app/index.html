@@ -224,6 +224,39 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
 .mrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .mrow .chips{flex:1;min-width:140px}
 @media(max-width:700px){.ssroles{grid-template-columns:1fr}}
+/* ---- Klap 2.2 ---- */
+input.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:99px;background:#3a4560;position:relative;cursor:pointer;flex:none;border:0;padding:0;transition:background .18s}
+input.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .18s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:translateX(18px)}
+input.sw:disabled{opacity:.45;cursor:not-allowed}input.sw:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.swrow{display:flex!important;align-items:center;justify-content:space-between;gap:16px;color:var(--ink)!important;font-weight:500!important}
+.swrow span{display:grid;gap:2px}.swrow small{color:var(--mute);font-weight:400;font-size:.8rem}
+#cfg .box.cfgbox{max-width:800px;padding:0;gap:0;display:grid;grid-template-columns:210px 1fr;max-height:88vh;overflow:hidden}
+.cfgside{background:#121929;padding:20px 12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line)}
+.cfgside h3{margin:0 0 10px 10px}
+.cfgtab{background:transparent;color:var(--mute);text-align:left;padding:9px 12px;font-weight:600;border-radius:9px}
+.cfgtab:hover{background:var(--raise);color:var(--ink)}.cfgtab.act{background:var(--raise2);color:var(--ink)}
+.cfgmain{padding:22px 26px;overflow:auto;display:grid;gap:16px;align-content:start}
+.cfgmain section{display:grid;gap:16px;align-content:start}.cfgmain h4{margin:0 0 2px;font-size:1.1rem}
+.cfgmain .prow{margin-top:6px}
+@media(max-width:700px){#cfg .box.cfgbox{grid-template-columns:1fr}.cfgside{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line)}.cfgside h3{display:none}.cfgtab{white-space:nowrap}}
+.editable{position:relative;cursor:pointer}
+.editable .pen{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,14,24,.55);color:#fff;opacity:0;transition:opacity .15s;border-radius:inherit}
+.editable:hover .pen,.editable:focus-visible .pen{opacity:1}
+.pen svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pe-bn{overflow:hidden}.pe-prev .pe-av{position:absolute;left:18px;bottom:-40px;border-radius:50%;box-shadow:0 0 0 5px var(--side);width:84px;height:84px}
+.pe-prev .pe-av .av{width:84px;height:84px;display:grid}.ssic{overflow:hidden;position:relative}
+#imenu{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,8,16,.7);padding:20px}
+#imenu .box{background:var(--side);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:340px;width:100%;display:grid;gap:12px}
+#imenu h3{margin:0}#imenu label{display:grid;gap:6px;font-size:.88rem;color:var(--mute);font-weight:600}
+#gcard{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#gcard img{width:34px;height:34px;border-radius:8px;flex:none}#gcard div{display:grid;line-height:1.2;min-width:0}
+#gcard strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}#gcard small{color:var(--mute);font-size:.75rem}
+.gic{width:30px;height:30px;border-radius:7px;flex:none}
+.hh{margin:6px 4px 0;font-size:1.1rem}.active{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-bottom:6px}
+.acard{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:var(--raise);cursor:pointer}
+.acard:hover{background:var(--raise2)}.acard .fi{flex:1;min-width:0;display:grid;line-height:1.25}.acard small{color:var(--mute)}
+.tag.gm{background:var(--raise2);color:var(--mute);max-width:120px;overflow:hidden;text-overflow:ellipsis}
 </style></head><body>
 <div id="login">
   <section class="hero">
@@ -231,12 +264,12 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
     <h1>Klap</h1>
     <p>Conversa, voz e tela compartilhada. Só vocês, sem cadastro.</p>
     <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <small class="ver" style="display:block;margin:18px 0 0">Versão 2.1.0</small>
+    <small class="ver" style="display:block;margin:18px 0 0">Versão 2.1.1</small>
   </section>
   <form id="lf">
     <h2 id="lfT">Entrar no Klap</h2>
     <label><span id="unT">Usuário ou e-mail</span><input id="un" required autocomplete="username"></label>
-    <label id="emL" hidden>E-mail<input id="em" type="email" maxlength="120" autocomplete="email"></label>
+    <label id="emL" hidden>E-mail (enviaremos um link de confirmação)<input id="em" type="email" maxlength="120" autocomplete="email"></label>
     <label>Senha<input id="pw" type="password" required autocomplete="current-password"></label>
     <label id="pw2L" hidden>Repita a senha<input id="pw2" type="password" autocomplete="new-password"></label>
     <details id="srvD"><summary>Servidor do Klap</summary>
@@ -244,6 +277,7 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
     <div id="err" role="status"></div>
     <button id="lfGo">Entrar</button>
     <button type="button" class="g" id="lfSwap">Criar uma conta</button>
+    <button type="button" class="g" id="lfResend" hidden>Reenviar e-mail de confirmação</button>
     <button type="button" class="g" id="lfGoogle" hidden>Entrar com o Google</button>
   </form>
 </div>
@@ -252,7 +286,7 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
     <div id="rail"><button class="rs home" id="railHome" title="Início, amigos e mensagens diretas" aria-label="Início"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#6757f0"/><path d="M13.25 12H18.75V22.2L27.45 12H34.25L23.45 24L34.75 36H27.85L18.75 26V36H13.25Z" fill="#fff"/></svg></button><div id="railList"></div>
       <button class="rs add" id="railAdd" title="Criar ou entrar em um servidor" aria-label="Criar ou entrar em um servidor">+</button></div>
     <div class="chs">
-      <header><strong id="srvName">Klap</strong><small class="ver">v2.1.0</small><button class="ib" id="srvGear" title="Configurações do servidor" aria-label="Configurações do servidor" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button></header>
+      <header><strong id="srvName">Klap</strong><small class="ver">v2.1.1</small><button class="ib" id="srvGear" title="Configurações do servidor" aria-label="Configurações do servidor" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button></header>
       <div id="inv" class="inv" hidden>Convite: <code id="invCode"></code><button class="g sm" id="invCopy">Copiar</button></div>
       <nav class="lists">
         <div class="sec secrow"><span id="secT">Canais de texto</span><button class="g sm" id="addT" hidden title="Novo canal de texto">+</button></div><div id="tl"></div>
@@ -260,6 +294,7 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
         <div class="sec" id="olh">Membros</div><div id="ol"></div>
       </nav>
       <footer class="dock">
+        <div id="gcard" hidden><img id="gcIcon" alt="" hidden><div><strong id="gcName"></strong><small>Jogando agora</small></div></div>
         <div id="vpanel" hidden>
           <div class="vtop"><span class="sig"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></span>
             <div class="vt"><strong>Voz conectada</strong><small id="vinfo"></small></div>
@@ -288,49 +323,76 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
   <h3>O que você quer compartilhar?</h3>
   <div class="tabs"><button class="g act" id="tabS">Telas</button><button class="g" id="tabW">Janelas</button></div>
   <div id="pgrid"></div>
-  <label class="pa"><input type="checkbox" id="pAud" checked> Compartilhar também o áudio do computador</label>
+  <label class="swrow pa"><span>Compartilhar também o áudio do computador</span><input type="checkbox" class="sw" id="pAud" checked></label>
   <div class="prow"><button class="g" id="pCancel">Cancelar</button></div>
 </div></div>
-<div id="cfg" hidden><div class="box wide">
-  <h3>Ajustes de áudio e vídeo</h3>
-  <label>Microfone<select id="dMic"></select></label>
-  <label id="dOutL">Fone / alto-falante<select id="dOut"></select></label>
-  <label>Câmera<select id="dCam"></select></label>
-  <label class="chk"><input type="checkbox" id="cNs"> Supressão de ruído</label>
-  <label class="chk"><input type="checkbox" id="cEcho"> Cancelar eco</label>
-  <label class="chk"><input type="checkbox" id="cAgc"> Volume automático do microfone</label>
-  <label class="chk"><input type="checkbox" id="cGate"> Filtro extra de ruído de fundo (porta de ruído)</label>
-  <label>Sensibilidade do filtro: <span id="cThrV"></span><input type="range" id="cThr" min="-70" max="-30" step="1"></label>
-  <label>Velocidade de envio (upload) da minha internet
-    <select id="cUp"><option value="5">Até 5 Mbps</option><option value="10">10 Mbps</option><option value="20">20 Mbps</option><option value="50">50 Mbps</option><option value="100">100 Mbps ou mais</option></select></label>
-  <label>Abaixar o som do PC quando alguém falar: <span id="cDuckV"></span><input type="range" id="cDuck" min="0" max="100" step="5"></label>
-  <label class="chk"><input type="checkbox" id="cOv"> Sobreposição no jogo (mostra quem está falando)</label>
-  <label>Posição da sobreposição<select id="cOvPos"><option value="tl">Canto superior esquerdo</option><option value="tr">Canto superior direito</option><option value="bl">Canto inferior esquerdo</option><option value="br">Canto inferior direito</option></select></label>
-  <label class="chk"><input type="checkbox" id="cSnd"> Sons de notificação</label>
-  <label>Volume dos sons: <span id="cSndV"></span><input type="range" id="cSndVol" min="0" max="100" step="5"></label>
-  <label class="chk"><input type="checkbox" id="cHd"> Manter 1080p sempre (exige upload alto e PC forte)</label>
-  <label>Codificador de vídeo da transmissão
-    <select id="cCodec"><option value="h264">H.264 (usa a placa de vídeo, recomendado)</option><option value="vp8">VP8 (mais compatível)</option><option value="vp9">VP9 (melhor imagem, pesa mais)</option><option value="auto">Automático</option></select></label>
-  <p class="hint">A transmissão sempre usa 60 fps. A resolução se ajusta ao número de espectadores e ao seu upload. O codificador vale a partir da próxima vez que você entrar na sala de voz.</p>
-  <div class="prow"><button class="danger" id="bOut">Sair da conta</button><button id="cClose">Fechar</button></div>
+<div id="cfg" hidden><div class="box cfgbox">
+  <div class="cfgside"><h3>Ajustes</h3>
+    <button class="cfgtab act" data-tab="voz">Voz e vídeo</button>
+    <button class="cfgtab" data-tab="tx">Transmissão</button>
+    <button class="cfgtab" data-tab="sons">Sons</button>
+    <button class="cfgtab" data-tab="jogos">Jogos e sobreposição</button>
+    <button class="cfgtab" data-tab="conta">Conta e atualizações</button>
+  </div>
+  <div class="cfgmain">
+    <section data-pane="voz"><h4>Voz e vídeo</h4>
+      <label>Microfone<select id="dMic"></select></label>
+      <label id="dOutL">Fone / alto-falante<select id="dOut"></select></label>
+      <label>Câmera<select id="dCam"></select></label>
+      <label class="swrow"><span>Supressão de ruído<small>Reduz ruídos de fundo no microfone.</small></span><input type="checkbox" class="sw" id="cNs"></label>
+      <label class="swrow"><span>Cancelar eco<small>Evita que sua voz volte pelas caixas de som.</small></span><input type="checkbox" class="sw" id="cEcho"></label>
+      <label class="swrow"><span>Volume automático do microfone<small>Mantém o volume da sua voz mais constante.</small></span><input type="checkbox" class="sw" id="cAgc"></label>
+      <label class="swrow"><span>Filtro extra de ruído de fundo<small>Corta o microfone quando você não está falando.</small></span><input type="checkbox" class="sw" id="cGate"></label>
+      <label>Sensibilidade do filtro: <span id="cThrV"></span><input type="range" id="cThr" min="-70" max="-30" step="1"></label>
+    </section>
+    <section data-pane="tx" hidden><h4>Transmissão de tela</h4>
+      <label>Velocidade de envio (upload) da minha internet
+        <select id="cUp"><option value="5">Até 5 Mbps</option><option value="10">10 Mbps</option><option value="20">20 Mbps</option><option value="50">50 Mbps</option><option value="100">100 Mbps ou mais</option></select></label>
+      <label class="swrow"><span>Manter 1080p sempre<small>Exige upload alto e um PC forte.</small></span><input type="checkbox" class="sw" id="cHd"></label>
+      <label>Codificador de vídeo
+        <select id="cCodec"><option value="auto">Automático (recomendado)</option><option value="h264">H.264 (usa a placa de vídeo)</option><option value="vp8">VP8 (mais compatível)</option><option value="vp9">VP9 (melhor imagem, pesa mais)</option></select></label>
+      <label>Abaixar o som do PC quando alguém falar: <span id="cDuckV"></span><input type="range" id="cDuck" min="0" max="100" step="5"></label>
+      <p class="hint">A transmissão sempre usa 60 fps. A resolução se ajusta ao número de espectadores e ao seu upload. O codificador vale a partir da próxima vez que você entrar na sala de voz.</p>
+    </section>
+    <section data-pane="sons" hidden><h4>Sons</h4>
+      <label class="swrow"><span>Sons de notificação<small>Toques ao entrar e sair da call, mutar, mensagens e transmissões.</small></span><input type="checkbox" class="sw" id="cSnd"></label>
+      <label>Volume dos sons: <span id="cSndV"></span><input type="range" id="cSndVol" min="0" max="100" step="5"></label>
+      <button class="g" id="cSndTest">Testar som</button>
+    </section>
+    <section data-pane="jogos" hidden><h4>Jogos e sobreposição</h4>
+      <label class="swrow"><span>Mostrar o jogo que estou jogando<small>Seus amigos veem o nome do jogo ao lado do seu nome.</small></span><input type="checkbox" class="sw" id="cAct"></label>
+      <label class="swrow"><span>Sobreposição no jogo<small>Mostra quem está na call por cima do jogo (só aparece quando você está jogando).</small></span><input type="checkbox" class="sw" id="cOv"></label>
+      <label>Posição da sobreposição<select id="cOvPos"><option value="tl">Canto superior esquerdo</option><option value="tr">Canto superior direito</option><option value="bl">Canto inferior esquerdo</option><option value="br">Canto inferior direito</option></select></label>
+      <p class="hint">O Klap reconhece jogos em tela cheia (ou sem bordas) e os instalados pelas lojas mais comuns. Jogos em tela cheia exclusiva não mostram a sobreposição.</p>
+    </section>
+    <section data-pane="conta" hidden><h4>Conta e atualizações</h4>
+      <div id="updBox"><label>Atualizações</label><p class="hint" id="updInfo">Versão instalada: …</p><button class="g" id="updBtn">Verificar atualizações</button></div>
+      <button class="danger" id="bOut">Sair da conta</button>
+    </section>
+    <div class="prow"><button id="cClose">Fechar</button></div>
+  </div>
 </div></div>
-
 <div id="pcard" hidden><div class="pcd"><button class="g pcx" id="pcClose" aria-label="Fechar">✕</button><div id="pcBody"></div></div></div>
 <div id="pedit" hidden><div class="box wide">
   <h3>Meu perfil</h3>
-  <div class="pe-prev"><div id="peBn" class="pe-bn"></div><span class="av big" id="peAvP"></span></div>
-  <div class="prow2"><label class="fbtn">Trocar foto<input type="file" id="peAvF" accept="image/*" hidden></label><button class="g" id="peAvX">Remover foto</button>
-    <label class="fbtn">Trocar banner<input type="file" id="peBnF" accept="image/*" hidden></label><button class="g" id="peBnX">Remover banner</button></div>
+  <div class="pe-prev"><div id="peBn" class="pe-bn editable" role="button" tabindex="0" title="Alterar o banner" aria-label="Alterar o banner"><span class="pen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span></div>
+  <div class="pe-av editable" id="peAvW" role="button" tabindex="0" title="Alterar a foto" aria-label="Alterar a foto"><span class="av big" id="peAvP"></span><span class="pen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span></div></div>
   <label>Nome de exibição<input id="peDn" maxlength="32"></label>
   <label>Pronomes<input id="pePr" maxlength="24" placeholder="ex: ela/dela"></label>
   <label>Sobre mim<textarea id="peBio" maxlength="190" rows="3"></textarea></label>
-  <label>Cor do banner<input type="color" id="peCol" value="#6757f0"></label>
   <label>E-mail da conta<input id="peEm" type="email" maxlength="120"></label>
   <div class="prow"><button class="g" id="peCancel">Fechar</button><button id="peSave">Salvar</button></div>
 </div></div>
 <div id="ssm" hidden><div class="box xl">
   <div class="ssh"><h3 id="ssT">Servidor</h3><button class="g" id="ssClose">Fechar</button></div>
   <div class="tabs" id="ssTabs"></div><div id="ssBody"></div>
+</div></div>
+<div id="imenu" hidden><div class="box">
+  <h3 id="imT">Imagem</h3>
+  <label id="imColL">Cor<input type="color" id="imCol" value="#6757f0"></label>
+  <label class="fbtn" id="imUp"><span id="imUpT">Enviar foto</span><input type="file" id="imFile" accept="image/*" hidden></label>
+  <button class="danger" id="imDel" hidden>Remover foto</button>
+  <button class="g" id="imClose">Fechar</button>
 </div></div>
 <div id="svm" hidden><div class="box">
   <h3>Seu espaço no Klap</h3>
@@ -347,10 +409,10 @@ button.chip{cursor:pointer}button.chip.on{border-color:var(--c);background:var(-
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const cfg=Object.assign({mic:"",out:"",cam:"",ns:true,echo:true,agc:true,gate:false,thr:-55,up:10,hd:false,duck:90,snd:true,sndv:60,codec:"auto",ov:true,ovPos:"tl"},(()=>{try{return JSON.parse(localStorage.cfg2||"{}");}catch(e){return {};}})());
+const cfg=Object.assign({mic:"",out:"",cam:"",ns:true,echo:true,agc:true,gate:false,thr:-55,up:10,hd:false,duck:90,snd:true,sndv:60,codec:"auto",ov:true,ovPos:"tl",act:true},(()=>{try{return JSON.parse(localStorage.cfg2||"{}");}catch(e){return {};}})());
 const ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"},
   {urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443","turns:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}];
-let cam=null,rawMic=null,actx=null,gateT=null,forced=false,selfMuted=false,ws=null,myId=null,myName="",curText=null,curVoice=null,curVoiceServer=null,voice={},hist={},peers={},mic=null,screen=null,tiles={},users={},view="server",dmPeer=null,friends=[],dms=[],dmHist={},unread={};
+let cam=null,rawMic=null,actx=null,gateT=null,forced=false,selfMuted=false,ws=null,myId=null,myName="",curText=null,curVoice=null,curVoiceServer=null,voice={},hist={},peers={},mic=null,screen=null,tiles={},users={},view="server",dmPeer=null,friends=[],dms=[],dmHist={},unread={},myGame=null,acts={},resendUser="";
 const DEFAULT_SERVER=window.KLAP_SERVER||"";
 const PAL=["#8d80ff","#3ddc97","#ff7f9c","#ffbe5c","#5bd0f5","#d08bff","#9be37f","#ff9e6d"];
 function hue(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return PAL[h%PAL.length];}
@@ -371,9 +433,9 @@ const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 
 let token=localStorage.tk||"",me=null,servers=[],curServer=null,voiceBy={},authed=false,regMode=false,chKind="text";
 const curSrv=()=>servers.find(s=>s.id===curServer)||null;
-const P={SERVER:1,CHANNELS:2,ROLES:4,KICK:8,MUTE:16,INVITE:32,SEND:64};
+const P={SERVER:1,CHANNELS:2,ROLES:4,KICK:8,MUTE:16,INVITE:32,SEND:64,DISCONNECT:128};
 const has=(sid,bit)=>{const s=servers.find(x=>x.id===sid);return !!s&&((s.perms||0)&bit)===bit;};
-const canMod=sid=>has(sid,P.MUTE)||has(sid,P.KICK);
+const canMod=sid=>has(sid,P.MUTE)||has(sid,P.DISCONNECT);
 function chName(id){for(const s of servers){const c=s.channels.find(x=>x.id===id);if(c)return c.name;}return String(id);}
 function ensureText(){const s=curSrv();if(!s){curText=null;return;}
   if(!s.channels.some(c=>c.id===curText&&c.kind==="text")){const t=s.channels.find(c=>c.kind==="text");curText=t?t.id:null;}}
@@ -417,9 +479,9 @@ function handle(m){
     $("login").hidden=true;$("app").hidden=false;$("pw").value="";$("pw2").value="";
     {const ma=$("meAv");ma.dataset.uid=myId;}
     if(!servers.some(s=>s.id===curServer))curServer=servers.length?servers[0].id:null;
-    indexUsers();view=servers.length?"server":"home";ensureText();paintMe();renderAll();loadHistory();
+    indexUsers();view=servers.length?"server":"home";ensureText();paintMe();renderAll();loadHistory();if(typeof sendActivity==="function")sendActivity();
   }
-  else if(m.t==="autherr"){token="";localStorage.removeItem("tk");$("err").textContent=m.msg;$("login").hidden=false;$("app").hidden=true;}
+  else if(m.t==="autherr"){token="";localStorage.removeItem("tk");$("err").textContent=m.msg;$("login").hidden=false;$("app").hidden=true;$("lfResend").hidden=!m.needVerify;if(m.needVerify)resendUser=m.user||$("un").value.trim();}
   else if(m.t==="state"){
     servers=m.servers;indexUsers();
     if(m.select){curServer=m.select;curText=null;view="server";}
@@ -477,7 +539,7 @@ function renderLists(){
           const b=document.createElement("button");b.className="g sm";b.textContent=u.forced?"Desmutar":"Mutar";
           b.onclick=()=>send({t:"hostmute",id:u.id,on:!u.forced});b.hidden=!has(s.id,P.MUTE);x.append(b);
           const k2=document.createElement("button");k2.className="g sm";k2.textContent="Tirar";
-          k2.onclick=()=>{if(k2.dataset.c){send({t:"kick",id:u.id});}else{k2.dataset.c="1";k2.textContent="Confirmar";setTimeout(()=>{k2.dataset.c="";k2.textContent="Tirar";},3000);}};k2.hidden=!has(s.id,P.KICK);x.append(k2);
+          k2.onclick=()=>{if(k2.dataset.c){send({t:"kick",id:u.id});}else{k2.dataset.c="1";k2.textContent="Confirmar";setTimeout(()=>{k2.dataset.c="";k2.textContent="Tirar";},3000);}};k2.hidden=!has(s.id,P.DISCONNECT);x.append(k2);
         }
         $("vl").appendChild(x);
       });
@@ -487,6 +549,7 @@ function renderLists(){
     ms.forEach(u=>{
       const x=document.createElement("div");x.className="vu o"+(u.online?"":" off");x.append(avatar(nameOf(u.id,u.name),"sm",u.id));
       const nm=document.createElement("span");nm.className="nm";nm.textContent=nameOf(u.id,u.display||u.name)+(me&&u.id===me.id?" (você)":"");x.append(nm);
+      {const a=acts[u.id];if(a&&u.online){const g=document.createElement("span");g.className="tag gm";g.textContent="Jogando "+a.name;x.append(g);}}
       if(u.role!=="member"){const t=document.createElement("span");t.className="tag own";t.textContent=u.role==="owner"?"dono":"admin";x.append(t);}
       const dt=document.createElement("span");dt.className="dot"+(u.online?" on":"");x.append(dt);
       $("ol").appendChild(x);
@@ -588,7 +651,7 @@ function applyMic(){
   const b=$("bMute");b.classList.toggle("off",off);
   b.title=forced?"Mutado por um administrador":(off?"Desmutar microfone":"Mutar microfone");
   $("bDeaf").classList.toggle("off",deaf);$("bDeaf").title=deaf?"Desativar ensurdecimento":"Ensurdecer";
-  $("meSt").textContent=forced?"Mutado pelo administrador":(deaf?"Ensurdecido":(selfMuted?"Mutado":"Online"));
+  $("meSt").textContent=forced?"Mutado pelo administrador":(deaf?"Ensurdecido":(selfMuted?"Mutado":(myGame?"Jogando "+myGame.name:"Online")));
 }
 $("bDeaf").onclick=()=>{deaf=!deaf;applyDeaf();applyMic();sfx(deaf?"mute":"unmute");};
 function fs(el){
@@ -706,16 +769,18 @@ function sfx(kind){
   if(!cfg.snd||!SFX[kind])return;
   try{
     if(!sctx){sctx=new (window.AudioContext||window.webkitAudioContext)();if(cfg.out&&sctx.setSinkId)sctx.setSinkId(cfg.out).catch(()=>{});}
-    if(sctx.state==="suspended")sctx.resume();
-    const vol=Math.max(0.0002,(cfg.sndv/100)*0.1);
-    SFX[kind].forEach(([f,dt])=>{
-      const t0=sctx.currentTime+dt;
-      [[f,1],[f*2,0.22]].forEach(([fr,k])=>{
-        const o=sctx.createOscillator(),g=sctx.createGain();o.type="sine";o.frequency.value=fr;
-        g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(Math.max(0.0001,vol*k),t0+0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001,t0+0.18);o.connect(g);g.connect(sctx.destination);o.start(t0);o.stop(t0+0.22);
+    const play=()=>{
+      const vol=Math.max(0.0002,(cfg.sndv/100)*0.4);
+      SFX[kind].forEach(([f,dt])=>{
+        const t0=sctx.currentTime+dt+0.02;
+        [[f,1],[f*2,0.22]].forEach(([fr,k])=>{
+          const o=sctx.createOscillator(),g=sctx.createGain();o.type="sine";o.frequency.value=fr;
+          g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(Math.max(0.0001,vol*k),t0+0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001,t0+0.2);o.connect(g);g.connect(sctx.destination);o.start(t0);o.stop(t0+0.24);
+        });
       });
-    });
+    };
+    if(sctx.state==="running")play();else sctx.resume().then(play).catch(()=>{});
   }catch(e){}
 }
 function voiceSounds(){
@@ -797,7 +862,7 @@ async function fillDevices(){
     fillSel("dCam",devs.filter(d=>d.kind==="videoinput"),cfg.cam);
   }catch(e){}
 }
-$("bCfg").onclick=()=>{
+$("bCfg").onclick=()=>{cfgTab("voz");$("cAct").checked=cfg.act;
   $("cNs").checked=cfg.ns;$("cEcho").checked=cfg.echo;$("cAgc").checked=cfg.agc;$("cGate").checked=cfg.gate;
   $("cHd").checked=cfg.hd;$("cSnd").checked=cfg.snd;$("cOv").checked=cfg.ov;$("cOvPos").value=cfg.ovPos;$("cSndVol").value=cfg.sndv;$("cSndV").textContent=cfg.sndv+"%";$("cCodec").value=cfg.codec;$("cDuck").value=cfg.duck;$("cDuckV").textContent=cfg.duck+"%";$("cThr").value=cfg.thr;$("cThrV").textContent=cfg.thr+" dB";$("cUp").value=String(cfg.up);
   $("dOutL").hidden=!(window.HTMLMediaElement&&HTMLMediaElement.prototype.setSinkId);
@@ -915,7 +980,7 @@ function renderStage(){
 <script>
 /* ===== Klap: perfil, amigos, mensagens diretas, cargos, sobreposição ===== */
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
-const PERM_NAMES=[["Gerenciar o servidor",1],["Gerenciar canais",2],["Gerenciar cargos",4],["Expulsar membros",8],["Mutar membros na voz",16],["Criar convites",32],["Enviar mensagens",64]];
+const PERM_NAMES=[["Gerenciar o servidor",1],["Gerenciar canais",2],["Gerenciar cargos",4],["Expulsar membros",8],["Mutar membros na voz",16],["Criar convites",32],["Enviar mensagens",64],["Tirar membros da call",128]];
 const httpBase=()=>wsUrl().replace(/^ws/,"http");
 const avUrl=uid=>{const u=users[uid];return u&&u.av?httpBase()+"/a/"+uid+"?v="+u.av:"";};
 const bnUrl=(uid,v)=>v?httpBase()+"/b/"+uid+"?v="+v:"";
@@ -950,6 +1015,10 @@ function handleSocial(m){
     renderAll();if(pcardId===m.u.id&&!$("pcard").hidden)send({t:"profile.get",id:pcardId});
   }
   else if(m.t==="profile"){if(!$("pedit").hidden&&me&&m.p.id===me.id)fillPedit(m.p);showProfile(m.p);}
+  else if(m.t==="acts"){acts={};m.list.forEach(a=>{if(a.act)acts[a.uid]=a.act;});renderAll();}
+  else if(m.t==="activity"){if(m.act)acts[m.uid]=m.act;else delete acts[m.uid];renderAll();}
+  else if(m.t==="verify"){setMode(false);$("err").textContent="";$("lfResend").hidden=false;resendUser=$("un").value.trim();
+    say("Enviamos um link de confirmação para "+m.email+". Abra o e-mail, clique em “Confirmar e-mail” e depois entre aqui. Se não achar, olhe a caixa de spam.");}
   else if(m.t==="info"){say(m.msg);}
 }
 
@@ -1014,6 +1083,11 @@ function renderFriends(box){
     f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(v){send({t:"friend.add",username:v});inp.value="";}};
     wrap.append(f);
   }else{
+    {const on=friends.filter(f=>f.status==="friend"&&acts[f.id]);
+      if(on.length&&ftab!=="pending"){wrap.append(mk("h4","hh","Ativo agora"));const g=mk("div","active");
+        on.forEach(f=>{const a=acts[f.id],c=mk("div","acard");c.append(avatar(nameOf(f.id,f.name),"sm",f.id,true));
+          const i=mk("div","fi");i.append(mk("strong",null,nameOf(f.id,f.name)),mk("small",null,"Jogando "+a.name));c.append(i);
+          if(a.icon){const im=mk("img","gic");im.src=a.icon;im.alt="";c.append(im);}c.onclick=()=>openDm(f.id);g.append(c);});wrap.append(g);}}
     let list=friends.slice();
     if(ftab==="online")list=list.filter(f=>f.status==="friend"&&f.online);
     else if(ftab==="all")list=list.filter(f=>f.status==="friend");
@@ -1021,7 +1095,7 @@ function renderFriends(box){
     if(!list.length)wrap.append(mk("div","empty",{online:"Nenhum amigo online agora.",all:"Você ainda não tem amigos adicionados.",pending:"Nenhum pedido pendente."}[ftab]));
     list.forEach(f=>{
       const r=mk("div","frow");r.append(avatar(nameOf(f.id,f.name),"",f.id));
-      const t=mk("div","fi");t.append(mk("strong",null,nameOf(f.id,f.name)),mk("small",null,f.status==="in"?"Quer ser seu amigo":f.status==="out"?"Pedido enviado":(f.online?"Online":"Offline")));r.append(t);
+      const t=mk("div","fi");t.append(mk("strong",null,nameOf(f.id,f.name)),mk("small",null,f.status==="in"?"Quer ser seu amigo":f.status==="out"?"Pedido enviado":(acts[f.id]?"Jogando "+acts[f.id].name:(f.online?"Online":"Offline"))));r.append(t);{const a=acts[f.id];if(f.status==="friend"&&a&&a.icon){const im=mk("img","gic");im.src=a.icon;im.alt="";r.append(im);}}
       const bs=mk("div","fb");
       if(f.status==="friend"){const m=mk("button","g","Mensagem");m.onclick=()=>openDm(f.id);bs.append(m);}
       if(f.status==="in"){const a=mk("button",null,"Aceitar");a.onclick=()=>send({t:"friend.accept",id:f.id});bs.append(a);}
@@ -1077,28 +1151,38 @@ function showProfile(p){
   body.append(inner);
 }
 
-/* ---- editar o meu perfil ---- */
+/* ---- editar o meu perfil (lápis sobre a foto e o banner) ---- */
+const PEN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+let peColor="#6757f0",imCfg=null;
+const upload=async(type,f,w,h,q,extra)=>{try{send(Object.assign({t:type,data:await fileToJpeg(f,w,h,q)},extra||{}));}catch(e){say("Não consegui ler essa imagem.");}};
+function openImgMenu(o){
+  imCfg=o;$("imT").textContent=o.title;$("imColL").hidden=!o.onColor;if(o.onColor)$("imCol").value=o.color||"#6757f0";
+  const noun=o.noun||"foto";$("imUpT").textContent=(o.hasImg?"Trocar ":"Enviar ")+noun;$("imDel").textContent="Remover "+noun;$("imDel").hidden=!o.hasImg;$("imenu").hidden=false;
+}
+$("imClose").onclick=()=>{$("imenu").hidden=true;};
+$("imenu").addEventListener("click",e=>{if(e.target===$("imenu"))$("imenu").hidden=true;});
+$("imCol").onchange=e=>{if(imCfg&&imCfg.onColor)imCfg.onColor(e.target.value);};
+$("imFile").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f&&imCfg)imCfg.onFile(f);$("imenu").hidden=true;};
+$("imDel").onclick=()=>{if(imCfg)imCfg.onClear();$("imenu").hidden=true;};
 function paintPeditPrev(){
   const u=users[me.id]||{};const a=$("peAvP");a.textContent=nameOf(me.id,me.username).charAt(0).toUpperCase();a.style.background=hue(me.username);a.style.backgroundImage="";
   const au=avUrl(me.id);if(au){a.textContent="";a.style.backgroundImage="url("+au+")";a.style.backgroundSize="cover";a.style.backgroundPosition="center";}
-  const b=$("peBn");b.style.backgroundImage=u.bn?"url("+bnUrl(me.id,u.bn)+")":"";b.style.backgroundColor=$("peCol").value;
+  const b=$("peBn");b.style.backgroundImage=u.bn?"url("+bnUrl(me.id,u.bn)+")":"none";b.style.backgroundColor=peColor;
 }
-function fillPedit(p){$("peDn").value=p.display||"";$("pePr").value=p.pronouns||"";$("peBio").value=p.bio||"";$("peCol").value=p.banner_color||"#6757f0";paintPeditPrev();}
+function fillPedit(p){$("peDn").value=p.display||"";$("pePr").value=p.pronouns||"";$("peBio").value=p.bio||"";peColor=p.banner_color||"#6757f0";paintPeditPrev();}
+const saveProfile=color=>send({t:"profile.update",display:$("peDn").value,pronouns:$("pePr").value,bio:$("peBio").value,banner_color:color,accent:null});
 function openPedit(){
-  $("peDn").value=me.display||"";$("pePr").value="";$("peBio").value="";$("peCol").value="#6757f0";$("peEm").value=me.email||"";
+  $("peDn").value=me.display||"";$("pePr").value="";$("peBio").value="";$("peEm").value=me.email||"";
   paintPeditPrev();$("pedit").hidden=false;send({t:"profile.get",id:me.id});
 }
 $("meAv").onclick=openPedit;$("meNm").onclick=openPedit;$("meAv").style.cursor="pointer";
-$("peCol").oninput=paintPeditPrev;
 $("peCancel").onclick=()=>{$("pedit").hidden=true;};
-$("peAvF").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
-  try{send({t:"profile.avatar",data:await fileToJpeg(f,256,256,.86)});}catch(x){say("Não consegui ler essa imagem.");}};
-$("peBnF").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
-  try{send({t:"profile.banner",data:await fileToJpeg(f,960,320,.82)});}catch(x){say("Não consegui ler essa imagem.");}};
-$("peAvX").onclick=()=>send({t:"profile.avatar",clear:true});
-$("peBnX").onclick=()=>send({t:"profile.banner",clear:true});
+$("peAvW").onclick=()=>openImgMenu({title:"Foto do perfil",noun:"foto",hasImg:!!(users[me.id]&&users[me.id].av),
+  onFile:f=>upload("profile.avatar",f,256,256,.86),onClear:()=>send({t:"profile.avatar",clear:true})});
+$("peBn").onclick=()=>openImgMenu({title:"Banner do perfil",noun:"imagem",hasImg:!!(users[me.id]&&users[me.id].bn),color:peColor,
+  onColor:c=>{peColor=c;paintPeditPrev();saveProfile(c);},onFile:f=>upload("profile.banner",f,960,320,.82),onClear:()=>send({t:"profile.banner",clear:true})});
 $("peSave").onclick=()=>{
-  send({t:"profile.update",display:$("peDn").value,pronouns:$("pePr").value,bio:$("peBio").value,banner_color:$("peCol").value,accent:null});
+  saveProfile(peColor);
   const em=$("peEm").value.trim();if(em&&em!==(me.email||"")){send({t:"account.email",email:em});me.email=em;}
   $("pedit").hidden=true;
 };
@@ -1124,14 +1208,13 @@ function confirmBtn(label,text,fn,cls){
   b.onclick=()=>{if(b.dataset.c){fn();}else{b.dataset.c="1";b.textContent=text;setTimeout(()=>{b.dataset.c="";b.textContent=label;},3500);}};return b;
 }
 function ssGeneral(body,sv){
-  const canS=has(sv.id,P.SERVER),row=mk("div","ssrow"),ic=mk("div","ssic");
-  ic.style.background=hue(sv.name);if(sv.ic){ic.style.backgroundImage="url("+icUrl(sv)+")";}else ic.textContent=sv.name.charAt(0).toUpperCase();row.append(ic);
-  if(canS){
-    const lab=mk("label","fbtn","Trocar imagem"),fi=mk("input");fi.type="file";fi.accept="image/*";fi.hidden=true;
-    fi.onchange=async()=>{const f=fi.files[0];fi.value="";if(!f)return;try{send({t:"server.icon",server:sv.id,data:await fileToJpeg(f,256,256,.86)});}catch(e){say("Não consegui ler essa imagem.");}};
-    lab.append(fi);row.append(lab);const rm=mk("button","g","Remover");rm.onclick=()=>send({t:"server.icon",server:sv.id,clear:true});row.append(rm);
-  }
-  body.append(row);
+  const canS=has(sv.id,P.SERVER),row=mk("div","ssrow"),ic=mk("div","ssic"+(canS?" editable":""));
+  ic.style.background=hue(sv.name);ic.textContent=sv.name.charAt(0).toUpperCase();
+  if(sv.ic){ic.textContent="";ic.style.backgroundImage="url("+icUrl(sv)+")";}
+  if(canS){const pen=mk("span","pen");pen.innerHTML=PEN;ic.append(pen);ic.title="Alterar a imagem do servidor";
+    ic.onclick=()=>openImgMenu({title:"Imagem do servidor",noun:"imagem",hasImg:!!sv.ic,
+      onFile:f=>upload("server.icon",f,256,256,.86,{server:sv.id}),onClear:()=>send({t:"server.icon",server:sv.id,clear:true})});}
+  row.append(ic);body.append(row);
   const lb=mk("label",null,"Nome do servidor"),inp=mk("input");inp.value=sv.name;inp.maxLength=32;inp.disabled=!canS;lb.append(inp);body.append(lb);
   if(canS){const b=mk("button",null,"Salvar nome");b.onclick=()=>send({t:"server.update",server:sv.id,name:inp.value});body.append(b);}
   if(sv.invite)body.append(mk("p","hint","Código de convite: "+sv.invite));
@@ -1152,8 +1235,8 @@ function ssRoles(body,sv){
     const cl=mk("label",null,"Cor"),col=mk("input");col.type="color";col.value=r.color||"#99aab5";col.disabled=r.def;cl.append(col);right.append(cl);
     right.append(mk("p","hint","Permissões"));
     const boxes=[],mine=sv.perms,locked=(r.perms&~mine)!==0;
-    PERM_NAMES.forEach(([n,bit])=>{const l=mk("label","chk"),c=mk("input");c.type="checkbox";c.checked=(r.perms&bit)===bit;c.disabled=locked||(mine&bit)!==bit;
-      l.append(c,document.createTextNode(" "+n));boxes.push([c,bit]);right.append(l);});
+    PERM_NAMES.forEach(([n,bit])=>{const l=mk("label","swrow"),c=mk("input");c.type="checkbox";c.className="sw";c.checked=(r.perms&bit)===bit;c.disabled=locked||(mine&bit)!==bit;
+      l.append(mk("span",null,n),c);boxes.push([c,bit]);right.append(l);});
     if(locked)right.append(mk("p","hint","Este cargo tem permissões que você não possui, então não pode editá-lo."));
     else{
       const b=mk("button",null,"Salvar cargo");b.onclick=()=>{let p=0;boxes.forEach(([c,bit])=>{if(c.checked)p|=bit;});send({t:"role.update",id:r.id,name:nm.value,color:col.value,perms:p});};right.append(b);
@@ -1182,6 +1265,58 @@ function pushOverlay(){
   const list=(curVoice!=null&&voice[curVoice])||[];
   window.host.overlay({on:!!(cfg.ov&&curVoice!=null&&list.length),pos:cfg.ovPos,
     members:list.map(u=>({name:nameOf(u.uid,u.name),initial:nameOf(u.uid,u.name).charAt(0).toUpperCase(),color:hue(u.name),av:avUrl(u.uid),speaking:spk.has(u.id)}))});
+}
+
+/* ---- abas dos Ajustes ---- */
+function cfgTab(k){
+  document.querySelectorAll(".cfgtab").forEach(b=>b.classList.toggle("act",b.dataset.tab===k));
+  document.querySelectorAll("[data-pane]").forEach(p=>{p.hidden=p.dataset.pane!==k;});
+}
+document.querySelectorAll(".cfgtab").forEach(b=>{b.onclick=()=>cfgTab(b.dataset.tab);});
+$("cSndTest").onclick=()=>sfx("join");
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{if(sctx&&sctx.state==="suspended")sctx.resume();},{capture:true}));
+
+/* ---- jogo que estou jogando ---- */
+function paintGame(){
+  const g=myGame;$("gcard").hidden=!g;
+  if(g){$("gcName").textContent=g.name;const i=$("gcIcon");i.hidden=!g.icon;if(g.icon)i.src=g.icon;}
+  applyMic();
+}
+function sendActivity(){
+  if(!ws||ws.readyState!==1||!me)return;
+  const g=cfg.act?myGame:null;send({t:"activity",name:g?g.name:"",icon:g&&g.icon?g.icon:""});
+}
+$("cAct").onchange=e=>{cfg.act=e.target.checked;saveCfg();sendActivity();};
+if(window.host&&window.host.onGame){
+  window.host.onGame(g=>{myGame=g;paintGame();sendActivity();});
+  if(window.host.gameNow)window.host.gameNow().then(g=>{myGame=g;paintGame();}).catch(()=>{});
+}
+
+/* ---- confirmação de e-mail e versão ---- */
+$("lfResend").onclick=()=>{const act={t:"resend",username:resendUser||$("un").value.trim()};if(ws&&ws.readyState===1)send(act);else connect(act,0);};
+{const V=window.host&&window.host.version;if(V)document.querySelectorAll(".ver").forEach(e=>{e.textContent=e.closest("header")?"v"+V:"Versão "+V;});}
+
+/* ---- atualizações ---- */
+if(!(window.host&&window.host.updateCheck))$("updBox").hidden=true;
+else{
+  const info=$("updInfo");
+  const show=d=>{
+    if(d.state==="checking")info.textContent="Procurando atualizações…";
+    else if(d.state==="downloading")info.textContent="Baixando a versão "+(d.version||"nova")+(d.pct?" — "+d.pct+"%":"…");
+    else if(d.state==="installing")info.textContent="Instalando… o Klap reabre sozinho.";
+    else if(d.state==="latest")info.textContent="Você está na versão mais recente.";
+    else if(d.state==="error")info.textContent=d.msg||"Não consegui procurar atualizações.";
+  };
+  window.host.onUpdateUi(show);
+  window.host.updateStatus().then(st=>{info.textContent="Versão instalada: "+st.current+(st.error?" — "+st.error:"");}).catch(()=>{});
+  $("updBtn").onclick=async()=>{
+    info.textContent="Procurando atualizações…";
+    try{const r=await window.host.updateCheck();
+      if(r.error)info.textContent="Versão instalada: "+r.current+" — "+r.error;
+      else if(r.latest&&r.latest!==r.current)info.textContent="Nova versão "+r.latest+" encontrada. Baixando…";
+      else info.textContent="Você está na versão mais recente ("+r.current+").";
+    }catch(e){info.textContent="Não consegui verificar: "+(e&&e.message?e.message:e);}
+  };
 }
 
 /* ---- Google ---- */

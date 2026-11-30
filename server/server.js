@@ -15,8 +15,8 @@ pool.on("error", e => console.error("pg:", e.message));
 const q = (t, p) => pool.query(t, p);
 
 /* permissões dos cargos */
-const P = { SERVER: 1, CHANNELS: 2, ROLES: 4, KICK: 8, MUTE: 16, INVITE: 32, SEND: 64 };
-const ALL = 127, DEFAULT_PERMS = P.INVITE | P.SEND;
+const P = { SERVER: 1, CHANNELS: 2, ROLES: 4, KICK: 8, MUTE: 16, INVITE: 32, SEND: 64, DISCONNECT: 128 };
+const ALL = 255, DEFAULT_PERMS = P.INVITE | P.SEND;
 
 const SCHEMA = `
 create table if not exists users(id serial primary key, username text not null, uname_l text unique not null, pass text not null, created_at timestamptz default now());
@@ -32,8 +32,10 @@ alter table users add column if not exists avatar bytea;
 alter table users add column if not exists av_v int default 0;
 alter table users add column if not exists banner bytea;
 alter table users add column if not exists bn_v int default 0;
+alter table users add column if not exists email_verified boolean default false;
 create unique index if not exists users_email on users(email_l);
 create unique index if not exists users_gsub on users(google_sub);
+create table if not exists email_tokens(token_hash text primary key, user_id int not null, email text not null, expires bigint not null);
 create table if not exists sessions(token text primary key, user_id int references users(id) on delete cascade, created_at timestamptz default now());
 create table if not exists servers(id serial primary key, name text not null, owner_id int references users(id), invite text unique not null, created_at timestamptz default now());
 alter table servers add column if not exists icon bytea;
@@ -60,6 +62,48 @@ async function checkPw(pw, stored) {
   const k = await scrypt(pw, salt);
   return crypto.timingSafeEqual(Buffer.from(k, "hex"), Buffer.from(h, "hex"));
 }
+/* ---------- e-mail de verdade (Brevo, por HTTPS) ---------- */
+const dns = require("dns").promises;
+const BREVO_KEY = process.env.BREVO_API_KEY || "", MAIL_FROM = process.env.MAIL_FROM || "", MAIL_NAME = process.env.MAIL_FROM_NAME || "Klap";
+const MAIL_ON = !!(BREVO_KEY && MAIL_FROM);
+const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+function postJson(host, path, headers, body) {
+  return new Promise(res => {
+    const data = JSON.stringify(body);
+    const r = https.request({ host, path, method: "POST", headers: Object.assign({}, headers, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) }) }, resp => {
+      let b = ""; resp.on("data", d => b += d); resp.on("end", () => res({ status: resp.statusCode, body: b }));
+    });
+    r.on("error", e => res({ status: 0, body: String(e.message) }));
+    r.setTimeout(15000, () => r.destroy(new Error("tempo esgotado")));
+    r.write(data); r.end();
+  });
+}
+async function sendMail(to, subject, html) {
+  if (!MAIL_ON) return false;
+  const r = await postJson("api.brevo.com", "/v3/smtp/email", { "api-key": BREVO_KEY, accept: "application/json" },
+    { sender: { name: MAIL_NAME, email: MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html });
+  if (r.status >= 200 && r.status < 300) return true;
+  console.error("brevo:", r.status, String(r.body).slice(0, 200)); return false;
+}
+async function mailDomainOk(email) {
+  if (process.env.SKIP_MX) return true;
+  try {
+    const mx = await Promise.race([dns.resolveMx(email.split("@")[1]), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000))]);
+    return mx.length > 0;
+  } catch (e) { return !/ENOTFOUND|ENODATA|NXDOMAIN/i.test(String(e.code || e.message)); }
+}
+async function sendVerify(user) {
+  const token = crypto.randomBytes(24).toString("hex");
+  await q("delete from email_tokens where user_id=$1", [user.id]);
+  await q("insert into email_tokens(token_hash, user_id, email, expires) values($1,$2,$3,$4)", [sha(token), user.id, user.email, Date.now() + 86400000]);
+  const link = PUBLIC_URL + "/verify?t=" + token;
+  const html = '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:auto;padding:24px;color:#14202b">' +
+    '<h2 style="color:#6757f0;margin:0 0 12px">Klap</h2><p>Olá, <b>' + String(user.username).replace(/[<>&]/g, "") + '</b>! Confirme o seu e-mail para ativar a conta.</p>' +
+    '<p><a href="' + link + '" style="background:#6757f0;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;display:inline-block">Confirmar e-mail</a></p>' +
+    '<p style="color:#667">Se o botão não abrir, copie este link no navegador:<br>' + link + '</p><p style="color:#667">Se não foi você, ignore este e-mail. O link vale por 24 horas.</p></div>';
+  return sendMail(user.email, "Confirme seu e-mail no Klap", html);
+}
+const resends = new Map();
 const sha = t => crypto.createHash("sha256").update(t).digest("hex");
 const tries = new Map();
 function limited(ip) {
@@ -163,6 +207,7 @@ async function pushState(sid, selWs, selId) {
     send(w, { t: "voice", server: sid, voice: voiceState(sid) });
   }
 }
+const userAct = new Map();
 function presence(uid, on) { for (const [ws, c] of conns) if (c.user && c.user.id !== uid) send(ws, { t: "presence", uid, on }); }
 function pushUser(row) {
   const u = { id: row.id, name: row.username, display: row.display || "", av: row.av_v || 0, bn: row.bn_v || 0 };
@@ -205,6 +250,7 @@ async function finishAuth(ws, c, row, token) {
   send(ws, { t: "friends", list: await friendList(row.id) });
   send(ws, { t: "dms", list: await dmList(row.id) });
   for (const sid of c.roles.keys()) send(ws, { t: "voice", server: sid, voice: voiceState(sid) });
+  send(ws, { t: "acts", list: [...userAct].map(([u, act]) => ({ uid: u, act })) });
   presence(row.id, true);
 }
 async function newSession(c, uid) {
@@ -212,7 +258,7 @@ async function newSession(c, uid) {
   await q("insert into sessions(token, user_id) values($1,$2)", [sha(token), uid]);
   c.th = sha(token); return token;
 }
-const USER_COLS = "id, username, display, email, av_v, bn_v, pass";
+const USER_COLS = "id, username, display, email, email_l, email_verified, google_sub, av_v, bn_v, pass";
 async function authCmd(ws, c, m) {
   if (limited(c.ip)) return send(ws, { t: "autherr", msg: "Muitas tentativas. Espere um minuto." });
   const password = String(m.password || "");
@@ -223,14 +269,23 @@ async function authCmd(ws, c, m) {
     if (password.length < 6 || password.length > 100) return send(ws, { t: "autherr", msg: "A senha precisa ter de 6 a 100 caracteres." });
     const ex = await q("select username, email_l from users where uname_l=$1 or email_l=$2", [username.toLowerCase(), email]);
     if (ex.rows.length) return send(ws, { t: "autherr", msg: ex.rows[0].email_l === email ? "Esse e-mail já está em uso." : "Esse nome de usuário já existe." });
-    const r = await q("insert into users(username, uname_l, pass, email, email_l) values($1,$2,$3,$4,$5) returning " + USER_COLS, [username, username.toLowerCase(), await hashPw(password), email, email]);
-    return finishAuth(ws, c, r.rows[0], await newSession(c, r.rows[0].id));
+    if (!(await mailDomainOk(email))) return send(ws, { t: "autherr", msg: "Esse e-mail parece não existir (o domínio não foi encontrado). Confira se digitou certo." });
+    const r = await q("insert into users(username, uname_l, pass, email, email_l, email_verified) values($1,$2,$3,$4,$5,$6) returning " + USER_COLS, [username, username.toLowerCase(), await hashPw(password), email, email, !MAIL_ON]);
+    if (!MAIL_ON) return finishAuth(ws, c, r.rows[0], await newSession(c, r.rows[0].id));
+    if (!(await sendVerify({ id: r.rows[0].id, username, email }))) {
+      await q("delete from users where id=$1", [r.rows[0].id]);
+      return send(ws, { t: "autherr", msg: "Não consegui enviar o e-mail de confirmação agora. Confira o e-mail e tente de novo em instantes." });
+    }
+    return send(ws, { t: "verify", email });
   }
   const id = clip(m.username, 120).toLowerCase();
   if (!id || !password) return send(ws, { t: "autherr", msg: "Informe usuário (ou e-mail) e senha." });
   const r = await q("select " + USER_COLS + " from users where uname_l=$1 or email_l=$1", [id]);
   if (!r.rows.length || !(await checkPw(password, r.rows[0].pass))) return send(ws, { t: "autherr", msg: "Usuário ou senha incorretos." });
-  return finishAuth(ws, c, r.rows[0], await newSession(c, r.rows[0].id));
+  const u = r.rows[0];
+  if (MAIL_ON && u.email_l && !u.email_verified && !u.google_sub)
+    return send(ws, { t: "autherr", msg: "Confirme o seu e-mail antes de entrar. Enviamos um link para " + u.email + ".", needVerify: true, user: u.username });
+  return finishAuth(ws, c, u, await newSession(c, u.id));
 }
 async function googleAuth(ws, c, m) {
   if (!GOOGLE_CLIENT_ID) return send(ws, { t: "autherr", msg: "O login com Google não está configurado neste servidor." });
@@ -245,7 +300,7 @@ async function googleAuth(ws, c, m) {
     r = await q("select " + USER_COLS + " from users where email_l=$1", [email]);
     if (r.rows.length) {
       // o Google confirmou que o e-mail é dele: assume a conta e invalida a senha antiga
-      await q("update users set google_sub=$1, pass=$2 where id=$3", [b.sub, await hashPw(crypto.randomBytes(16).toString("hex")), r.rows[0].id]);
+      await q("update users set email_verified=true, google_sub=$1, pass=$2 where id=$3", [b.sub, await hashPw(crypto.randomBytes(16).toString("hex")), r.rows[0].id]);
       await q("delete from sessions where user_id=$1", [r.rows[0].id]);
     } else {
       let base = String(b.name || email.split("@")[0]).replace(/[^A-Za-z0-9_.]/g, "").slice(0, 16);
@@ -255,7 +310,7 @@ async function googleAuth(ws, c, m) {
         const un = i === 0 ? base : base.slice(0, 15) + Math.floor(Math.random() * 90 + 10) + (i > 3 ? Math.floor(Math.random() * 10) : "");
         const ex = await q("select 1 from users where uname_l=$1", [un.toLowerCase()]);
         if (ex.rows.length) continue;
-        made = (await q("insert into users(username, uname_l, pass, email, email_l, google_sub) values($1,$2,$3,$4,$5,$6) returning " + USER_COLS,
+        made = (await q("insert into users(username, uname_l, pass, email, email_l, google_sub, email_verified) values($1,$2,$3,$4,$5,$6,true) returning " + USER_COLS,
           [un, un.toLowerCase(), await hashPw(crypto.randomBytes(16).toString("hex")), email, email, b.sub])).rows[0];
       }
       if (!made) return send(ws, { t: "autherr", msg: "Não consegui criar a conta. Tente de novo." });
@@ -277,6 +332,14 @@ const err = (ws, msg) => send(ws, { t: "err", msg });
 async function handle(ws, c, m) {
   await ready;
   if (m.t === "register" || m.t === "login") return authCmd(ws, c, m);
+  if (m.t === "resend") {
+    const id = clip(m.username, 120).toLowerCase(), key = c.ip + "|" + id;
+    if (Date.now() - (resends.get(key) || 0) < 60000) return send(ws, { t: "info", msg: "Espere um minuto antes de pedir outro e-mail." });
+    resends.set(key, Date.now());
+    const r = await q("select id, username, email, email_verified, google_sub from users where uname_l=$1 or email_l=$1", [id]);
+    if (r.rows.length && MAIL_ON && !r.rows[0].email_verified && !r.rows[0].google_sub) await sendVerify(r.rows[0]);
+    return send(ws, { t: "info", msg: "Se a conta existir e ainda estiver pendente, enviamos um novo e-mail de confirmação." });
+  }
   if (m.t === "google") return googleAuth(ws, c, m);
   if (m.t === "resume") return resume(ws, c, m);
   if (!c.user) return;
@@ -311,8 +374,20 @@ async function handle(ws, c, m) {
       if (!EMAIL_RE.test(email)) return err(ws, "Informe um e-mail válido.");
       const ex = await q("select id from users where email_l=$1", [email]);
       if (ex.rows.length && ex.rows[0].id !== uid) return err(ws, "Esse e-mail já está em uso.");
-      await q("update users set email=$1, email_l=$1 where id=$2", [email, uid]);
-      send(ws, { t: "info", msg: "E-mail atualizado." }); break;
+      if (!(await mailDomainOk(email))) return err(ws, "Esse e-mail parece não existir.");
+      await q("update users set email=$1, email_l=$1, email_verified=$2 where id=$3", [email, !MAIL_ON, uid]);
+      if (MAIL_ON) { await sendVerify({ id: uid, username: c.user.username, email }); send(ws, { t: "info", msg: "Enviamos um e-mail de confirmação para " + email + "." }); }
+      else send(ws, { t: "info", msg: "E-mail atualizado." });
+      break;
+    }
+
+    case "activity": {
+      const name = clip(m.name, 60);
+      const icon = /^data:image\/png;base64,[A-Za-z0-9+/=]{20,14000}$/.test(String(m.icon || "")) ? m.icon : "";
+      const act = name ? { name, icon } : null;
+      if (act) userAct.set(uid, act); else userAct.delete(uid);
+      for (const [w, x] of conns) if (x.user) send(w, { t: "activity", uid, act });
+      break;
     }
 
     /* ---- amigos ---- */
@@ -532,7 +607,7 @@ async function handle(ws, c, m) {
     case "kick": {
       if (!c.voice) break;
       const sid = c.voice.server;
-      if (!need(c, sid, m.t === "kick" ? P.KICK : P.MUTE)) break;
+      if (!need(c, sid, m.t === "kick" ? P.DISCONNECT : P.MUTE)) break;
       for (const [tw, t] of conns) {
         if (t.cid !== String(m.id) || !t.voice || t.voice.server !== sid) continue;
         const tr = t.roles.get(sid);
@@ -547,7 +622,27 @@ async function handle(ws, c, m) {
 }
 
 /* ---------- servidor ---------- */
+const page = (res, code, title, text) => {
+  res.writeHead(code, { "Content-Type": "text/html; charset=utf-8" });
+  res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Klap</title>' +
+    '<body style="font-family:Segoe UI,Arial,sans-serif;background:#0f1523;color:#e9eefb;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">' +
+    '<div style="max-width:420px;padding:24px"><div style="width:64px;height:64px;border-radius:18px;background:#6757f0;margin:0 auto 18px;display:grid;place-items:center;font-size:34px;font-weight:800">K</div>' +
+    '<h1 style="margin:0 0 8px">' + title + '</h1><p style="color:#8b99b8">' + text + '</p></div></body>');
+};
 const srv = http.createServer(async (req, res) => {
+  const v = /^\/verify\?t=([a-f0-9]{48})/.exec(req.url || "");
+  if (v) {
+    try {
+      await ready;
+      const h = sha(v[1]);
+      const r = await q("select user_id, email, expires from email_tokens where token_hash=$1", [h]);
+      const row = r.rows[0];
+      if (!row || Number(row.expires) < Date.now()) return page(res, 400, "Link inválido ou vencido", "Peça um novo e-mail de confirmação na tela de entrada do Klap.");
+      await q("update users set email_verified=true where id=$1 and email_l=$2", [row.user_id, String(row.email).toLowerCase()]);
+      await q("delete from email_tokens where token_hash=$1", [h]);
+      return page(res, 200, "E-mail confirmado!", "Pronto. Volte ao Klap e entre na sua conta.");
+    } catch (e) { return page(res, 500, "Algo deu errado", "Tente de novo daqui a pouco."); }
+  }
   const m = /^\/([abs])\/(\d+)/.exec(req.url || "");
   if (m) {
     try {
@@ -577,7 +672,10 @@ wss.on("connection", (ws, req) => {
   ws.on("close", () => {
     conns.delete(ws);
     if (c.voice) { const sid = c.voice.server; c.voice = null; pushVoice(sid); }
-    if (c.user && !online(c.user.id)) presence(c.user.id, false);
+    if (c.user && !online(c.user.id)) {
+      presence(c.user.id, false);
+      if (userAct.delete(c.user.id)) for (const [w, x] of conns) if (x.user) send(w, { t: "activity", uid: c.user.id, act: null });
+    }
   });
 });
 setInterval(() => {

@@ -1,25 +1,28 @@
-KLAP 2.1
+KLAP 2.2
 
-1) CONFIGURAR O ENDERECO DO SERVIDOR (uma vez so, para todo mundo)
-   Abra app/config.js e coloque o endereco do Render entre as aspas:
-     window.KLAP_SERVER = "https://klap.onrender.com";
-   Aumente "version" em app/package.json (ex: 2.1.0 -> 2.1.1) e envie ao GitHub.
-   O build publica a atualizacao e todo Klap instalado recebe sozinho.
+ENDERECO DO SERVIDOR
+  Ja vem configurado em app/config.js (https://klap-uvn5.onrender.com). Ninguem precisa digitar.
 
-2) LOGIN COM GOOGLE (opcional)
-   console.cloud.google.com > novo projeto > "APIs e servicos" > "Tela de permissao OAuth"
-   (Externo; adicione seu e-mail como usuario de teste, ou publique o app) >
-   "Credenciais" > Criar credenciais > ID do cliente OAuth > tipo "App para computador".
-   - No Render (Environment), crie GOOGLE_CLIENT_ID com o ID do cliente.
-   - Em app/config.js preencha KLAP_GOOGLE_ID e KLAP_GOOGLE_SECRET.
-   Publique uma nova versao. O botao "Entrar com o Google" aparece na tela de entrada.
+E-MAIL DE VERDADE (confirmacao por link) - Brevo, gratis (300 e-mails/dia)
+  1. brevo.com > criar conta.
+  2. Em "Senders, Domains & Dedicated IPs" > Senders > Add a sender: use o SEU e-mail
+     (ex: seu gmail) e confirme o e-mail que o Brevo mandar.
+  3. Em "SMTP & API" > API Keys > Generate a new API key. Copie a chave.
+  4. No Render > seu servico > Environment, crie:
+       BREVO_API_KEY = (a chave)
+       MAIL_FROM     = (o e-mail do remetente confirmado no passo 2)
+       MAIL_FROM_NAME = Klap        (opcional)
+  5. Salve. O Render reinicia sozinho. Depois disso o cadastro exige confirmar o e-mail.
+  Sem essas variaveis, o cadastro continua funcionando SEM confirmacao.
 
-3) SOBREPOSICAO NO JOGO
-   Ajustes > "Sobreposicao no jogo". Mostra quem esta na call por cima de jogos em janela
-   ou em tela cheia sem bordas. Nao aparece em jogos em tela cheia exclusiva.
+LOGIN COM GOOGLE (opcional): veja a versao anterior do guia (Google Cloud + GOOGLE_CLIENT_ID).
 
-4) ATUALIZACOES
-   Aumente "version" em app/package.json e envie. Sem aumentar, nada e publicado.
-   O repositorio precisa ser PUBLICO.
+ATUALIZACOES AUTOMATICAS
+  A cada vez que voce envia arquivos ao GitHub, o build publica uma versao nova sozinho
+  (2.2.<numero do build>). Todo Klap instalado confere ao abrir, baixa e instala.
+  O repositorio precisa ser PUBLICO. Em Ajustes > Conta e atualizacoes ha o botao
+  "Verificar atualizacoes" e a mensagem de erro, se houver.
 
-5) BANCO E SERVIDOR (Neon + Render): veja o guia anterior; o banco se atualiza sozinho.
+JOGOS
+  O Klap reconhece o jogo em primeiro plano, mostra no seu painel e para os amigos
+  (Ajustes > Jogos e sobreposicao). A sobreposicao so aparece quando voce esta jogando.

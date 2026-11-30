@@ -7,7 +7,7 @@ body{background:linear-gradient(160deg,#1b2340,#12182b);color:#e9eefb;font:15px/
 .box{width:78%;display:grid;gap:14px;justify-items:center}
 svg{width:64px;height:64px}
 h1{margin:0;font-size:1.5rem;letter-spacing:-.02em}
-p{margin:0;color:#8b99b8;font-size:.9rem;min-height:1.4em}
+p{margin:0;color:#8b99b8;font-size:.9rem;min-height:1.4em;line-height:1.35}
 .bar{width:100%;height:8px;border-radius:99px;background:#26314a;overflow:hidden}
 .bar i{display:block;height:100%;width:8%;border-radius:99px;background:#6757f0;transition:width .25s}
 .bar.ind i{width:35%;animation:ind 1.1s ease-in-out infinite alternate}
@@ -26,6 +26,8 @@ if(window.host&&window.host.onUpdate)window.host.onUpdate(d=>{
   if(d.state==="checking"){t.textContent="Procurando atualizações…";b.className="bar ind";}
   else if(d.state==="downloading"){b.className="bar";f.style.width=Math.max(4,d.pct||0)+"%";
     t.textContent="Baixando a versão "+(d.version||"nova")+(d.pct?" — "+d.pct+"%":"…");}
+  else if(d.state==="latest"){b.className="bar";f.style.width="100%";t.textContent="Você está na versão mais recente.";}
+  else if(d.state==="error"){b.className="bar";f.style.width="100%";f.style.background="#e5645a";t.textContent=d.msg||"Não consegui procurar atualizações.";}
   else if(d.state==="installing"){b.className="bar";f.style.width="100%";t.textContent="Instalando… o Klap abre sozinho em seguida.";}
 });
 </script></body></html>
