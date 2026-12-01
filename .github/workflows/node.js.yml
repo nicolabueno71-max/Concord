@@ -1,31 +1,141 @@
-# This workflow will do a clean installation of node dependencies, cache/restore them, build the source code and run tests across different versions of node
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs
-
-name: Node.js CI
-
+name: Gerar apps
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
-  build:
-
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [18.x, 20.x, 22.x]
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
-
+  windows:
+    runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v4
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-    - run: npm ci
-    - run: npm run build --if-present
-    - run: npm test
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Conferir se o repositório é público
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $priv = gh repo view $env:GITHUB_REPOSITORY --json isPrivate --jq ".isPrivate"
+          if ($priv -eq "true") {
+            Write-Error "O repositorio esta PRIVADO. O atualizador automatico nao consegue baixar as versoes. Va em Settings > General > Danger Zone > Change visibility e deixe Public."
+            exit 1
+          }
+      - name: Gerar ícones do Klap
+        run: |
+          python -m pip install pillow
+          python tools/make_icons.py
+      - name: Conferir ícone
+        shell: pwsh
+        run: |
+          if (!(Test-Path app/build/icon.ico)) { Write-Error "icon.ico nao foi gerado"; exit 1 }
+      - name: Definir a versão desta publicação
+        shell: pwsh
+        run: |
+          $p = Get-Content app/package.json -Raw | ConvertFrom-Json
+          $parts = $p.version.Split(".")
+          $p.version = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
+          $p | ConvertTo-Json -Depth 30 | Set-Content app/package.json -Encoding utf8
+          Write-Host "Versao desta publicacao: $($p.version)"
+      - name: Configurar de onde o Klap baixa as atualizações
+        shell: pwsh
+        run: |
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          $json = '{"owner":"' + $o + '","repo":"' + $r + '"}'
+          Set-Content -Path app/update.json -Value $json -Encoding utf8
+          Write-Host "Atualizacoes vindas de: $o/$r"
+      - run: npm install
+        working-directory: app
+      - name: Preparar a publicação (apaga uma Release repetida, se houver)
+        id: rel
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+          gh release view "v$v" --repo $env:GITHUB_REPOSITORY *> $null
+          $existe = ($LASTEXITCODE -eq 0)
+          $global:LASTEXITCODE = 0
+          if ($existe) {
+            Write-Host "A Release v$v ja existia (nova tentativa do mesmo build): apagando para publicar de novo."
+            gh release delete "v$v" --repo $env:GITHUB_REPOSITORY --cleanup-tag --yes
+            if ($LASTEXITCODE -ne 0) { Write-Error "Nao consegui apagar a Release antiga v$v."; exit 1 }
+          }
+          "publish=always" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Versao $v pronta para publicar."
+          $global:LASTEXITCODE = 0
+      - name: Empacotar
+        working-directory: app
+        shell: pwsh
+        run: |
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          npx electron-builder --win --dir "-c.publish.provider=github" "-c.publish.owner=$o" "-c.publish.repo=$r"
+      - name: Conferir se o app empacotado sabe de onde atualizar
+        continue-on-error: true
+        working-directory: app
+        shell: pwsh
+        run: |
+          $lista = npx --yes @electron/asar list "dist/win-unpacked/resources/app.asar"
+          if (-not ($lista | Select-String -SimpleMatch "update.json")) { Write-Warning "update.json NAO esta dentro do app: o atualizador nao vai funcionar."; exit 1 }
+          Write-Host "OK: update.json esta dentro do app."
+      - name: Gravar o ícone no programa (garantia)
+        continue-on-error: true
+        working-directory: app
+        shell: pwsh
+        run: |
+          npm install --no-save rcedit@3.1.0
+          & .\node_modules\rcedit\bin\rcedit-x64.exe ".\dist\win-unpacked\Klap.exe" --set-icon ".\build\icon.ico"
+      - name: Gerar instalador e publicar a atualização
+        working-directory: app
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          npx electron-builder --win nsis --prepackaged dist/win-unpacked --publish ${{ steps.rel.outputs.publish }} "-c.publish.provider=github" "-c.publish.owner=$o" "-c.publish.repo=$r" "-c.publish.releaseType=release"
+      - name: Conferir a release publicada
+        if: steps.rel.outputs.publish == 'always'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+          $j = gh release view "v$v" --repo $env:GITHUB_REPOSITORY --json isDraft,assets | ConvertFrom-Json
+          $names = @($j.assets | ForEach-Object { $_.name })
+          Write-Host ("Arquivos na release v" + $v + ": " + ($names -join ", "))
+          if ($j.isDraft) { Write-Error "A release ficou como rascunho."; exit 1 }
+          if ($names -notcontains "latest.yml") { Write-Error "O arquivo latest.yml nao foi publicado."; exit 1 }
+      - name: Extrair o ícone do exe (diagnóstico)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path "app/dist/win-unpacked/Klap.exe").Path
+          $i = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          $i.ToBitmap().Save("$PWD/icone-do-exe.png")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Klap-Windows
+          path: app/dist/*.exe
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Klap-icone-do-exe
+          path: icone-do-exe.png
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: mkdir -p mobile/www && cp app/index.html app/config.js mobile/www/
+      - run: npm install
+      
