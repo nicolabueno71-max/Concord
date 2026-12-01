@@ -1,0 +1,191 @@
+name: Gerar apps
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Conferir se o repositório é público
+        shell: pwsh
+        run: |
+          $priv = gh repo view $env:GITHUB_REPOSITORY --json isPrivate --jq ".isPrivate"
+          if ($priv -eq "true") {
+            Write-Error "O repositorio esta PRIVADO. O atualizador automatico nao consegue baixar as versoes. Va em Settings > General > Danger Zone > Change visibility e deixe Public."
+            exit 1
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Gerar ícones do Klap
+        run: |
+          python -m pip install pillow
+          python tools/make_icons.py
+
+      - name: Conferir ícone
+        shell: pwsh
+        run: |
+          if (!(Test-Path app/build/icon.ico)) { Write-Error "icon.ico nao foi gerado"; exit 1 }
+
+      - name: Definir a versão desta publicação (sempre uma que ainda não existe)
+        id: ver
+        shell: pwsh
+        run: |
+          $base = (node -e "const p=require('./app/package.json').version.split('.');console.log(p[0]+'.'+p[1])").Trim()
+          $n = [int]"${{ github.run_number }}"
+          while ($true) {
+            $v = "$base.$n"
+            gh release view "v$v" --repo $env:GITHUB_REPOSITORY *> $null
+            if ($LASTEXITCODE -ne 0) { break }
+            Write-Host "A versao $v ja existe; tentando a proxima."
+            $n++
+          }
+          $global:LASTEXITCODE = 0
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          $env:KLAP_V = $v
+          node -e "const fs=require('fs');const f='app/package.json';const p=JSON.parse(fs.readFileSync(f,'utf8'));p.version=process.env.KLAP_V;p.repository='https://github.com/'+process.env.GITHUB_REPOSITORY;fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n');fs.writeFileSync('app/update.json',JSON.stringify({owner:process.env.GITHUB_REPOSITORY.split('/')[0],repo:process.env.GITHUB_REPOSITORY.split('/')[1]}))"
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Versao desta publicacao: $v  (repositorio: $o/$r)"
+
+      - run: npm install
+        working-directory: app
+
+      - name: Empacotar o programa
+        working-directory: app
+        shell: pwsh
+        run: |
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          npx electron-builder --win --dir "-c.publish.provider=github" "-c.publish.owner=$o" "-c.publish.repo=$r"
+          if ($LASTEXITCODE -ne 0) { Write-Error "electron-builder falhou ao empacotar"; exit 1 }
+
+      - name: Gravar o app-update.yml dentro do programa
+        working-directory: app
+        shell: pwsh
+        run: |
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          $dir = "dist/win-unpacked/resources"
+          if (-not (Test-Path $dir)) { Write-Error "Pasta resources nao encontrada"; exit 1 }
+          $linhas = @(
+            "provider: github",
+            "owner: $o",
+            "repo: $r",
+            "releaseType: release",
+            "updaterCacheDirName: klap-updater"
+          )
+          Set-Content -Path "$dir/app-update.yml" -Value $linhas -Encoding utf8
+          if (-not (Test-Path "$dir/app-update.yml")) { Write-Error "app-update.yml nao foi gravado"; exit 1 }
+          Write-Host "app-update.yml gravado dentro do programa:"
+          Get-Content "$dir/app-update.yml"
+
+      - name: Gravar o ícone no programa (garantia)
+        continue-on-error: true
+        working-directory: app
+        shell: pwsh
+        run: |
+          npm install --no-save rcedit@3.1.0
+          & .\node_modules\rcedit\bin\rcedit-x64.exe ".\dist\win-unpacked\Klap.exe" --set-icon ".\build\icon.ico"
+
+      - name: Gerar o instalador
+        working-directory: app
+        shell: pwsh
+        run: |
+          $o,$r = $env:GITHUB_REPOSITORY.Split("/")
+          npx electron-builder --win nsis --prepackaged dist/win-unpacked --publish never "-c.publish.provider=github" "-c.publish.owner=$o" "-c.publish.repo=$r"
+          if ($LASTEXITCODE -ne 0) { Write-Error "electron-builder falhou ao gerar o instalador"; exit 1 }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Conferir o latest.yml
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $exe = Get-ChildItem app/dist -File | Where-Object { $_.Name -like "Klap-Setup-*.exe" } | Select-Object -First 1
+          if (-not $exe) { Write-Error "Instalador nao encontrado em app/dist"; exit 1 }
+          Write-Host "Instalador: $($exe.Name)"
+          if (-not (Test-Path app/dist/latest.yml)) {
+            Write-Host "latest.yml nao foi gerado pelo electron-builder; gerando manualmente."
+            $sha = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($exe.FullName)))
+            $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+            $linhas = @(
+              "version: $v",
+              "files:",
+              "  - url: $($exe.Name)",
+              "    sha512: $sha",
+              "    size: $($exe.Length)",
+              "path: $($exe.Name)",
+              "sha512: $sha",
+              "releaseDate: '$date'"
+            )
+            Set-Content -Path app/dist/latest.yml -Value $linhas -Encoding utf8
+          }
+          Get-Content app/dist/latest.yml
+
+      - name: Publicar a release
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $files = @(Get-ChildItem app/dist -File | Where-Object { $_.Name -like "Klap-Setup-*.exe" -or $_.Name -like "Klap-Setup-*.blockmap" -or $_.Name -eq "latest.yml" } | ForEach-Object { $_.FullName })
+          Write-Host ("Arquivos: " + ($files -join ", "))
+          gh release delete "v$v" --repo $env:GITHUB_REPOSITORY --yes --cleanup-tag *> $null
+          $global:LASTEXITCODE = 0
+          gh release create "v$v" $files --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Klap $v" --notes "Versao $v" --latest
+          if ($LASTEXITCODE -ne 0) { Write-Error "Nao consegui criar a release v$v"; exit 1 }
+          $j = gh release view "v$v" --repo $env:GITHUB_REPOSITORY --json isDraft,assets | ConvertFrom-Json
+          $names = @($j.assets | ForEach-Object { $_.name })
+          Write-Host ("Na release v" + $v + ": " + ($names -join ", "))
+          if ($j.isDraft) { Write-Error "A release ficou como rascunho."; exit 1 }
+          if ($names -notcontains "latest.yml") { Write-Error "O latest.yml nao foi publicado."; exit 1 }
+          Write-Host "Release publicada com sucesso."
+
+      - name: Extrair o ícone do exe (diagnóstico)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path "app/dist/win-unpacked/Klap.exe").Path
+          $i = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          $i.ToBitmap().Save("$PWD/icone-do-exe.png")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Klap-Windows
+          path: app/dist/*.exe
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Klap-icone-do-exe
+          path: icone-do-exe.png
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: mkdir -p mobile/www && cp app/index.html app/config.js mobile/www/
+      - run: npm install
+        working-directory: mobile
+      - run: npx cap add android
+        working-directory: mobile
+      - run: python3 patch_manifest.py
+        working-directory: mobile
+      - run: npx cap sync android
+        working-directory: mobile
+      - run: chmod +x gradlew && ./gradlew assembleDebug
+        working-directory: mobile/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Klap-Android
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
