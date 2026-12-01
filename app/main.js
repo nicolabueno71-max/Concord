@@ -219,11 +219,9 @@ function friendly(e) {
 async function diagnose(e) {
   const base = friendly(e);
   try {
-    const f = path.join(process.resourcesPath, "app-update.yml");
-    if (!fs.existsSync(f)) return "Este instalador foi gerado sem a configuração de atualização (app-update.yml). Instale o instalador mais novo, da página Releases do GitHub.";
-    const y = fs.readFileSync(f, "utf8");
-    const owner = (/owner:\s*(\S+)/.exec(y) || [])[1], repo = (/repo:\s*(\S+)/.exec(y) || [])[1];
-    if (!owner || !repo) return base;
+    const fc = feedConfig();
+    if (!fc) return "O Klap instalado não sabe de qual repositório do GitHub baixar atualizações (falta o arquivo update.json). Instale o instalador mais novo da página Releases.";
+    const owner = fc.owner, repo = fc.repo;
     const r = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest", { headers: { "User-Agent": "klap-updater" } });
     if (r.status === 404) return "O GitHub respondeu 404 para " + owner + "/" + repo + ": o repositório está PRIVADO ou ainda não tem nenhuma Release publicada.";
     if (!r.ok) return "O GitHub respondeu " + r.status + " ao procurar a atualização.";
@@ -231,7 +229,43 @@ async function diagnose(e) {
     return "Última Release no GitHub: " + j.tag_name + " (instalada: " + app.getVersion() + "). " + base;
   } catch (x) { return base; }
 }
+function feedConfig() {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(__dirname, "update.json"), "utf8").replace(/^\uFEFF/, ""));
+    if (j && j.owner && j.repo) return { owner: j.owner, repo: j.repo };
+  } catch (e) { /* tenta o app-update.yml */ }
+  try {
+    const y = fs.readFileSync(path.join(process.resourcesPath, "app-update.yml"), "utf8");
+    const owner = (/owner:\s*(\S+)/.exec(y) || [])[1], repo = (/repo:\s*(\S+)/.exec(y) || [])[1];
+    if (owner && repo) return { owner, repo };
+  } catch (e) { /* sem arquivo */ }
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "package.json"), "utf8"));
+    const url = typeof pkg.repository === "string" ? pkg.repository : ((pkg.repository && pkg.repository.url) || "");
+    const mm = /github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?(?:[/#?].*)?$/.exec(url);
+    if (mm && mm[1] !== "SEU-USUARIO") return { owner: mm[1], repo: mm[2] };
+  } catch (e) { /* sem repository */ }
+  return null;
+}
+// O electron-updater LÊ o app-update.yml (pasta resources) ao baixar. Se o instalador veio sem ele,
+// o Klap cria um igual na pasta de dados do usuário e manda o atualizador usar esse.
+function ensureUpdateConfig(fc) {
+  try {
+    if (fs.existsSync(path.join(process.resourcesPath, "app-update.yml"))) return null;
+    if (!fc) return null;
+    const alt = path.join(app.getPath("userData"), "app-update.yml");
+    fs.writeFileSync(alt, "provider: github\nowner: " + fc.owner + "\nrepo: " + fc.repo + "\nreleaseType: release\nupdaterCacheDirName: klap-updater\n", "utf8");
+    return alt;
+  } catch (e) { ulog("não consegui criar o app-update.yml: " + e); return null; }
+}
 function setupUpdater() {
+  const fc = feedConfig();
+  if (!fc) ulog("sem update.json, app-update.yml nem repository: não sei de onde baixar atualizações");
+  else {
+    const alt = ensureUpdateConfig(fc);
+    if (alt) { try { autoUpdater.updateConfigPath = alt; ulog("app-update.yml ausente no instalador; usando " + alt); } catch (e) { ulog("updateConfigPath falhou: " + e); } }
+    try { autoUpdater.setFeedURL({ provider: "github", owner: fc.owner, repo: fc.repo, releaseType: "release" }); ulog("atualizações de " + fc.owner + "/" + fc.repo); } catch (e) { ulog("setFeedURL falhou: " + e); }
+  }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on("checking-for-update", () => { upd.state = "checking"; ulog("procurando atualização (versão atual " + app.getVersion() + ")"); uiSay({ state: "checking" }); });
