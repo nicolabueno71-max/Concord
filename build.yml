@@ -138,16 +138,3 @@ jobs:
           java-version: 17
       - run: mkdir -p mobile/www && cp app/index.html app/config.js mobile/www/
       - run: npm install
-        working-directory: mobile
-      - run: npx cap add android
-        working-directory: mobile
-      - run: python3 patch_manifest.py
-        working-directory: mobile
-      - run: npx cap sync android
-        working-directory: mobile
-      - run: chmod +x gradlew && ./gradlew assembleDebug
-        working-directory: mobile/android
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Klap-Android
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
