@@ -15,6 +15,10 @@ add = "".join('<uses-permission android:name="android.permission.%s" />\n    ' %
 s = s.replace("<application", add + "<application", 1)
 if "supportsPictureInPicture" not in s:
     s = s.replace("<activity", '<activity android:supportsPictureInPicture="true"', 1)
+if "android:scheme=\"klap\"" not in s:
+    s = s.replace("</activity>",
+        '<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" />'
+        '<category android:name="android.intent.category.BROWSABLE" /><data android:scheme="klap" android:host="invite" /></intent-filter>\n        </activity>', 1)
 if "KlapService" not in s:
     s = s.replace("</application>",
         '<service android:name=".KlapService" android:exported="false" '
@@ -85,6 +89,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -93,6 +98,25 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "Klap")
 public class KlapPlugin extends Plugin {
     public static volatile boolean callActive = false;
+    public static volatile int pipW = 3, pipH = 4;
+    public static volatile String pendingLink = null;
+
+    @PluginMethod
+    public void setPip(PluginCall call) {
+        int w = call.getInt("w", 3), h = call.getInt("h", 4);
+        double r = (double) w / Math.max(1, h);
+        if (w < 1 || h < 1 || r > 2.39 || r < 0.42) { w = 3; h = 4; }
+        pipW = w; pipH = h;
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getLink(PluginCall call) {
+        JSObject o = new JSObject();
+        if (pendingLink != null) o.put("url", pendingLink);
+        pendingLink = null;
+        call.resolve(o);
+    }
 
     @PluginMethod
     public void startCall(PluginCall call) {
@@ -134,6 +158,16 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KlapPlugin.class);
         super.onCreate(savedInstanceState);
+        if (getIntent() != null && getIntent().getData() != null) KlapPlugin.pendingLink = getIntent().getData().toString();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.getData() != null && getBridge() != null && getBridge().getWebView() != null) {
+            String u = org.json.JSONObject.quote(intent.getData().toString());
+            getBridge().getWebView().evaluateJavascript("window.__link&&window.__link(" + u + ")", null);
+        }
     }
 
     @Override
@@ -142,7 +176,7 @@ public class MainActivity extends BridgeActivity {
         if (KlapPlugin.callActive && Build.VERSION.SDK_INT >= 26) {
             try {
                 enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                        .setAspectRatio(new Rational(3, 4)).build());
+                        .setAspectRatio(new Rational(KlapPlugin.pipW, KlapPlugin.pipH)).build());
             } catch (Exception e) { }
         }
     }

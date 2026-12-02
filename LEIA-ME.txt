@@ -1,4 +1,4 @@
-KLAP 2.3
+KLAP 2.4
 
 ENDERECO DO SERVIDOR
   Ja vem configurado em app/config.js (https://klap-uvn5.onrender.com). Ninguem precisa digitar.
@@ -38,3 +38,16 @@ NOVIDADES DA 2.3 (etapa 1)
   Fotos: ao escolher uma imagem abre o recorte (arrastar e zoom). Menu "Selecione uma imagem" so mostra "Remover imagem" se houver imagem.
   Convites: botao ao lado do nome do servidor (lista de amigos + link). O codigo saiu do app. Quem recebe o link clica e entra.
   Config. do servidor ganhou abas laterais e a aba "Canais" (criar, renomear com emojis, apagar).
+
+NOVIDADES DA 2.4
+  Clique direito no nome de qualquer pessoa: Perfil, Silenciar e Desativar audio (so para voce), Cargos, e para quem tem permissao:
+  Silenciar/Desativar audio do servidor (vermelho), Mover para, Tirar da call, Expulsar e Banir. As opcoes que o admin tem a mais so aparecem para quem tem a permissao.
+  Permissoes novas nos cargos: Administrador (poderes de dono), Apagar mensagens, Banir e Mover pessoas. Aba Membros tem Banir e lista de banidos com Desbanir.
+  Clicar num canal de voz abre a tela da call (Entrar na chamada de voz, participantes, Convidar para voz e barra de controles).
+  Chat: enviar imagens e arquivos (clipe, colar ou arrastar; ate 8 MB) e apagar mensagens (as suas, ou as dos outros com a permissao).
+  Uma conta so entra em uma call por vez. Nomes de exibicao nao podem repetir. Confirmacao de e-mail e obrigatoria (precisa do Brevo configurado no Render).
+  PC: sobreposicao sempre ligada quando o Klap nao esta em foco; Shift + ' liga/desliga. Fotos da sobreposicao corrigidas.
+  Transmissao: codec H.264 por padrao no PC, prioriza fluidez (mantem os 60 fps e ajusta a resolucao) e menos travadas na recepcao.
+  Ruido: nova opcao "Supressao de ruido reforcada" (filtro automatico) ligada por padrao.
+  Android: tamanho da janelinha minimizada nas configuracoes e links klap://invite/... abrem o app.
+IMPORTANTE: mande a pasta server atualizada para o Render. O servidor cria sozinho as tabelas/colunas novas ao iniciar.

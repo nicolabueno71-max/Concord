@@ -15,8 +15,8 @@ pool.on("error", e => console.error("pg:", e.message));
 const q = (t, p) => pool.query(t, p);
 
 /* permissões dos cargos */
-const P = { SERVER: 1, CHANNELS: 2, ROLES: 4, KICK: 8, MUTE: 16, INVITE: 32, SEND: 64, DISCONNECT: 128 };
-const ALL = 255, DEFAULT_PERMS = P.INVITE | P.SEND;
+const P = { SERVER: 1, CHANNELS: 2, ROLES: 4, KICK: 8, MUTE: 16, INVITE: 32, SEND: 64, DISCONNECT: 128, ADMIN: 256, DELMSG: 512, BAN: 1024, MOVE: 2048 };
+const ALL = 4095, DEFAULT_PERMS = P.INVITE | P.SEND;
 
 const SCHEMA = `
 create table if not exists users(id serial primary key, username text not null, uname_l text unique not null, pass text not null, created_at timestamptz default now());
@@ -49,6 +49,12 @@ create index if not exists msg_ch on messages(channel_id, id desc);
 create table if not exists friendships(a int not null, b int not null, requester int not null, status text not null, primary key(a, b));
 create table if not exists dm_messages(id bigserial primary key, a int not null, b int not null, user_id int, name text, text text not null, ts timestamptz default now());
 create index if not exists dm_ab on dm_messages(a, b, id desc);
+alter table users add column if not exists display_l text;
+alter table messages add column if not exists att jsonb;
+alter table dm_messages add column if not exists att jsonb;
+create table if not exists bans(server_id int not null, user_id int not null, primary key(server_id, user_id));
+create table if not exists files(key text primary key, user_id int, name text, mime text, size int, data bytea, created_at timestamptz default now());
+update users set display_l=lower(display) where display is not null and display<>'' and display_l is null;
 `;
 const ready = q(SCHEMA).then(() => console.log("Banco pronto")).catch(e => { console.error("Erro no banco:", e.message); throw e; });
 ready.catch(() => {});
@@ -144,6 +150,7 @@ function calcPerms(role, roleRows, myIds) {
   const def = roleRows.find(x => x.is_default);
   let p = def ? def.perms : DEFAULT_PERMS;
   for (const x of roleRows) if (myIds.includes(x.id)) p |= x.perms;
+  if (p & P.ADMIN) return ALL;
   return p & ALL;
 }
 async function refresh(c) {
@@ -168,12 +175,14 @@ async function loadState(uid) {
   const mem = await q("select m.server_id, u.id, u.username, u.display, u.av_v, m.role from members m join users u on u.id=m.user_id where m.server_id = any($1) order by u.username", [ids]);
   const rl = await q("select id, server_id, name, color, perms, is_default from roles where server_id = any($1) order by id", [ids]);
   const mr = await q("select server_id, user_id, role_id from member_roles where server_id = any($1)", [ids]);
+  const bn = await q("select b.server_id, u.id, u.username from bans b join users u on u.id=b.user_id where b.server_id = any($1)", [ids]);
   return sv.rows.map(s => {
     const roles = rl.rows.filter(r => r.server_id === s.id);
     const perms = calcPerms(s.role, roles, mr.rows.filter(x => x.server_id === s.id && x.user_id === uid).map(x => x.role_id));
     return {
       id: s.id, name: s.name, ic: s.ic_v || 0, owner: s.owner_id, role: s.role, perms,
       invite: (perms & P.INVITE) ? s.invite : null,
+      bans: (perms & P.BAN) ? bn.rows.filter(b => b.server_id === s.id).map(b => ({ id: b.id, name: b.username })) : [],
       roles: roles.map(r => ({ id: r.id, name: r.name, color: r.color, perms: r.perms, def: !!r.is_default })),
       channels: ch.rows.filter(c => c.server_id === s.id).map(c => ({ id: c.id, name: c.name, kind: c.kind })),
       members: mem.rows.filter(x => x.server_id === s.id).map(x => ({
@@ -186,7 +195,7 @@ function voiceState(sid) {
   const v = {};
   for (const c of conns.values()) {
     if (c.user && c.voice && c.voice.server === sid)
-      (v[c.voice.channel] = v[c.voice.channel] || []).push({ id: c.cid, uid: c.user.id, name: c.user.username, sharing: c.sharing, cam: c.cam, forced: c.forced });
+      (v[c.voice.channel] = v[c.voice.channel] || []).push({ id: c.cid, uid: c.user.id, name: c.user.username, sharing: c.sharing, cam: c.cam, forced: c.forced, sdeaf: c.sdeaf });
   }
   return v;
 }
@@ -267,8 +276,9 @@ async function authCmd(ws, c, m) {
     if (!/^[A-Za-z0-9_.]{3,20}$/.test(username)) return send(ws, { t: "autherr", msg: "Usuário: 3 a 20 letras, números, _ ou ." });
     if (!EMAIL_RE.test(email)) return send(ws, { t: "autherr", msg: "Informe um e-mail válido." });
     if (password.length < 6 || password.length > 100) return send(ws, { t: "autherr", msg: "A senha precisa ter de 6 a 100 caracteres." });
-    const ex = await q("select username, email_l from users where uname_l=$1 or email_l=$2", [username.toLowerCase(), email]);
+    const ex = await q("select username, email_l from users where uname_l=$1 or email_l=$2 or display_l=$1", [username.toLowerCase(), email]);
     if (ex.rows.length) return send(ws, { t: "autherr", msg: ex.rows[0].email_l === email ? "Esse e-mail já está em uso." : "Esse nome de usuário já existe." });
+    if (!MAIL_ON) return send(ws, { t: "autherr", msg: "O envio de e-mail ainda não foi configurado neste servidor, então não dá para criar contas (a confirmação por e-mail é obrigatória). Veja o LEIA-ME." });
     if (!(await mailDomainOk(email))) return send(ws, { t: "autherr", msg: "Esse e-mail parece não existir (o domínio não foi encontrado). Confira se digitou certo." });
     const r = await q("insert into users(username, uname_l, pass, email, email_l, email_verified) values($1,$2,$3,$4,$5,$6) returning " + USER_COLS, [username, username.toLowerCase(), await hashPw(password), email, email, !MAIL_ON]);
     if (!MAIL_ON) return finishAuth(ws, c, r.rows[0], await newSession(c, r.rows[0].id));
@@ -329,6 +339,11 @@ async function resume(ws, c, m) {
 /* ---------- comandos ---------- */
 const slug = s => Array.from(String(s || "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\u00c0-\u017f_\-\p{Extended_Pictographic}\u200d\ufe0f]/gu, "")).slice(0, 24).join("");
 const err = (ws, msg) => send(ws, { t: "err", msg });
+async function okAtt(a, uid) {
+  if (!a || typeof a !== "object" || !/^[a-f0-9]{24}$/.test(String(a.key || ""))) return null;
+  const r = await q("select key, name, mime, size from files where key=$1 and user_id=$2", [a.key, uid]);
+  return r.rows[0] || null;
+}
 async function handle(ws, c, m) {
   await ready;
   if (m.t === "register" || m.t === "login") return authCmd(ws, c, m);
@@ -354,8 +369,13 @@ async function handle(ws, c, m) {
       break;
     }
     case "profile.update": {
-      await q("update users set display=$1, pronouns=$2, bio=$3, banner_color=$4, accent=$5 where id=$6",
-        [clip(m.display, 32), clip(m.pronouns, 24), clip(m.bio, 190), colorOk(m.banner_color), colorOk(m.accent), uid]);
+      const dn = clip(m.display, 32);
+      if (dn) {
+        const dup = await q("select 1 from users where id<>$1 and (display_l=$2 or uname_l=$2)", [uid, dn.toLowerCase()]);
+        if (dup.rows.length) return err(ws, "Esse nome já está em uso por outra pessoa. Escolha um diferente.");
+      }
+      await q("update users set display=$1, display_l=$7, pronouns=$2, bio=$3, banner_color=$4, accent=$5 where id=$6",
+        [dn, clip(m.pronouns, 24), clip(m.bio, 190), colorOk(m.banner_color), colorOk(m.accent), uid, dn ? dn.toLowerCase() : null]);
       const r = await q("select id, username, display, av_v, bn_v from users where id=$1", [uid]);
       pushUser(r.rows[0]); break;
     }
@@ -422,16 +442,25 @@ async function handle(ws, c, m) {
       const peer = Number(m.peer);
       if (!(await canDm(uid, peer))) break;
       const [a, b] = pair(uid, peer);
-      const r = await q("select id, user_id as uid, name, text, ts from dm_messages where a=$1 and b=$2 order by id desc limit 60", [a, b]);
+      const r = await q("select id, user_id as uid, name, text, att, ts from dm_messages where a=$1 and b=$2 order by id desc limit 60", [a, b]);
       send(ws, { t: "dmhist", peer, msgs: r.rows.reverse() }); break;
     }
     case "dm.chat": {
       const peer = Number(m.peer), text = String(m.text || "").slice(0, 2000);
-      if (!text.trim() || !(await canDm(uid, peer))) break;
+      const att = await okAtt(m.att, uid);
+      if ((!text.trim() && !att) || !(await canDm(uid, peer))) break;
       const [a, b] = pair(uid, peer);
-      const r = await q("insert into dm_messages(a, b, user_id, name, text) values($1,$2,$3,$4,$5) returning id, ts", [a, b, uid, c.user.username, text]);
-      const msg = { id: r.rows[0].id, a, b, uid, name: c.user.username, text, ts: r.rows[0].ts };
+      const r = await q("insert into dm_messages(a, b, user_id, name, text, att) values($1,$2,$3,$4,$5,$6) returning id, ts", [a, b, uid, c.user.username, text, att ? JSON.stringify(att) : null]);
+      const msg = { id: r.rows[0].id, a, b, uid, name: c.user.username, text, att, ts: r.rows[0].ts };
       for (const [w, x] of conns) if (x.user && (x.user.id === a || x.user.id === b)) send(w, { t: "dm", msg });
+      break;
+    }
+
+    case "dm.delete": {
+      const r = await q("select id, a, b, user_id from dm_messages where id=$1", [Number(m.id)]);
+      const row = r.rows[0]; if (!row || row.user_id !== uid) break;
+      await q("delete from dm_messages where id=$1", [row.id]);
+      for (const [w, x] of conns) if (x.user && (x.user.id === row.a || x.user.id === row.b)) send(w, { t: "dmdel", a: row.a, b: row.b, id: row.id });
       break;
     }
 
@@ -456,6 +485,7 @@ async function handle(ws, c, m) {
       const r = await q("select id from servers where invite=$1", [String(m.code || "").trim().toLowerCase()]);
       if (!r.rows.length) return err(ws, "Convite inválido.");
       const sid = r.rows[0].id;
+      if ((await q("select 1 from bans where server_id=$1 and user_id=$2", [sid, uid])).rows.length) return err(ws, "Você foi banido deste servidor.");
       await q("insert into members(server_id, user_id, role) values($1,$2,'member') on conflict do nothing", [sid, uid]);
       await pushState(sid, ws, sid); break;
     }
@@ -574,32 +604,63 @@ async function handle(ws, c, m) {
       pushVoice(sid); await pushState(sid); break;
     }
 
+    case "member.ban": {
+      const sid = Number(m.server), target = Number(m.user);
+      if (!need(c, sid, P.BAN) || target === uid) break;
+      const t = await q("select role from members where server_id=$1 and user_id=$2", [sid, target]);
+      if (!t.rows.length || t.rows[0].role === "owner") break;
+      await q("insert into bans(server_id, user_id) values($1,$2) on conflict do nothing", [sid, target]);
+      await q("delete from members where server_id=$1 and user_id=$2", [sid, target]);
+      await q("delete from member_roles where server_id=$1 and user_id=$2", [sid, target]);
+      for (const [w, x] of conns) if (x.user && x.user.id === target) {
+        if (x.voice && x.voice.server === sid) { x.voice = null; send(w, { t: "vkicked" }); }
+        await sendState(w, x);
+      }
+      pushVoice(sid); await pushState(sid); break;
+    }
+    case "member.unban": {
+      const sid = Number(m.server); if (!need(c, sid, P.BAN)) break;
+      await q("delete from bans where server_id=$1 and user_id=$2", [sid, Number(m.user)]); await pushState(sid); break;
+    }
+
     /* ---- chat e voz ---- */
     case "history": {
       const ci = await chanInfo(m.ch);
       if (!ci || ci.kind !== "text" || !c.roles.has(ci.server_id)) break;
-      const r = await q("select id, user_id as uid, name, text, ts from messages where channel_id=$1 order by id desc limit 60", [ci.id]);
+      const r = await q("select id, user_id as uid, name, text, att, ts from messages where channel_id=$1 order by id desc limit 60", [ci.id]);
       send(ws, { t: "history", ch: ci.id, msgs: r.rows.reverse().map(x => ({ ...x, ch: ci.id })) });
       break;
     }
     case "chat": {
       const ci = await chanInfo(m.ch);
       if (!ci || ci.kind !== "text" || !need(c, ci.server_id, P.SEND)) break;
-      const text = String(m.text || "").slice(0, 2000);
-      if (!text.trim()) break;
-      const r = await q("insert into messages(channel_id, user_id, name, text) values($1,$2,$3,$4) returning id, ts", [ci.id, uid, c.user.username, text]);
-      const msg = { id: r.rows[0].id, ch: ci.id, uid, name: c.user.username, text, ts: r.rows[0].ts };
+      const text = String(m.text || "").slice(0, 2000), att = await okAtt(m.att, uid);
+      if (!text.trim() && !att) break;
+      const r = await q("insert into messages(channel_id, user_id, name, text, att) values($1,$2,$3,$4,$5) returning id, ts", [ci.id, uid, c.user.username, text, att ? JSON.stringify(att) : null]);
+      const msg = { id: r.rows[0].id, ch: ci.id, uid, name: c.user.username, text, att, ts: r.rows[0].ts };
       for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "chat", msg });
+      break;
+    }
+    case "msg.delete": {
+      const ci = await chanInfo(m.ch);
+      if (!ci || ci.kind !== "text" || !c.roles.has(ci.server_id)) break;
+      const r = await q("select user_id from messages where id=$1 and channel_id=$2", [Number(m.id), ci.id]);
+      if (!r.rows.length) break;
+      if (r.rows[0].user_id !== uid && !need(c, ci.server_id, P.DELMSG)) break;
+      await q("delete from messages where id=$1", [Number(m.id)]);
+      for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "msgdel", ch: ci.id, id: Number(m.id) });
       break;
     }
     case "vjoin": {
       const ci = await chanInfo(m.ch);
       if (!ci || ci.kind !== "voice" || !c.roles.has(ci.server_id)) break;
+      for (const x of conns.values()) if (x !== c && x.user && x.user.id === uid && x.voice) return send(ws, { t: "vdenied", msg: "Sua conta já está em uma call em outro aparelho. Saia de lá primeiro." });
       const old = c.voice ? c.voice.server : null;
       const ids = [];
       for (const x of conns.values()) if (x !== c && x.voice && x.voice.channel === ci.id) ids.push(x.cid);
       c.voice = { server: ci.server_id, channel: ci.id }; c.sharing = false; c.cam = false;
       send(ws, { t: "vpeers", ids });
+      send(ws, { t: "forcemute", on: !!c.forced }); send(ws, { t: "forcedeaf", on: !!c.sdeaf });
       if (old !== null && old !== ci.server_id) pushVoice(old);
       pushVoice(ci.server_id);
       break;
@@ -617,6 +678,30 @@ async function handle(ws, c, m) {
         if (t.cid === String(m.to) && t.voice && t.voice.channel === c.voice.channel) send(tw, { t: "signal", from: c.cid, data: m.data });
       }
       break;
+    }
+    case "hostdeaf": {
+      if (!c.voice) break;
+      const sid = c.voice.server; if (!need(c, sid, P.MUTE)) break;
+      for (const [tw, t] of conns) {
+        if (t.cid !== String(m.id) || !t.voice || t.voice.server !== sid) continue;
+        const tr = t.roles.get(sid);
+        if (tr && tr.role === "owner" && c.roles.get(sid).role !== "owner") continue;
+        t.sdeaf = !!m.on; send(tw, { t: "forcedeaf", on: t.sdeaf });
+      }
+      pushVoice(sid); break;
+    }
+    case "move": {
+      if (!c.voice) break;
+      const sid = c.voice.server; if (!need(c, sid, P.MOVE)) break;
+      const ci = await chanInfo(m.ch);
+      if (!ci || ci.kind !== "voice" || ci.server_id !== sid) break;
+      for (const [tw, t] of conns) {
+        if (t.cid !== String(m.id) || !t.voice || t.voice.server !== sid || t.voice.channel === ci.id) continue;
+        const tr = t.roles.get(sid);
+        if (tr && tr.role === "owner" && c.roles.get(sid).role !== "owner") continue;
+        t.voice = null; t.sharing = false; t.cam = false; send(tw, { t: "vmove", ch: ci.id });
+      }
+      pushVoice(sid); break;
     }
     case "hostmute":
     case "kick": {
@@ -644,7 +729,43 @@ const page = (res, code, title, text) => {
     '<div style="max-width:420px;padding:24px"><div style="width:64px;height:64px;border-radius:18px;background:#6757f0;margin:0 auto 18px;display:grid;place-items:center;font-size:34px;font-weight:800">K</div>' +
     '<h1 style="margin:0 0 8px">' + title + '</h1><p style="color:#8b99b8">' + text + '</p></div></body>');
 };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
+const IMG_OK = /^image\/(png|jpeg|gif|webp)$/;
 const srv = http.createServer(async (req, res) => {
+  if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+  if (req.method === "POST" && (req.url || "").startsWith("/upload")) {
+    const fail = (c, t) => { res.writeHead(c, Object.assign({ "Content-Type": "application/json" }, CORS)); res.end(JSON.stringify({ error: t })); };
+    try {
+      await ready;
+      const tok = String(req.headers.authorization || "").replace(/^Bearer /, "");
+      const u = await q("select user_id from sessions where token=$1", [sha(tok)]);
+      if (!u.rows.length) return fail(401, "Sessão inválida.");
+      const MAX = 8 * 1024 * 1024, chunks = []; let n = 0, over = false;
+      req.on("data", d => { n += d.length; if (n > MAX) { over = true; req.destroy(); } else chunks.push(d); });
+      req.on("error", () => {});
+      await new Promise(r => { req.on("end", r); req.on("close", r); });
+      if (over) return fail(413, "Arquivo grande demais (máximo 8 MB).");
+      if (!n) return fail(400, "Arquivo vazio.");
+      const url = new URL(req.url, "http://x");
+      const name = String(url.searchParams.get("name") || "arquivo").replace(/[\\/\r\n"]/g, "_").slice(0, 120) || "arquivo";
+      const mime = IMG_OK.test(String(req.headers["content-type"] || "")) ? String(req.headers["content-type"]) : "application/octet-stream";
+      const key = crypto.randomBytes(12).toString("hex");
+      await q("insert into files(key, user_id, name, mime, size, data) values($1,$2,$3,$4,$5,$6)", [key, u.rows[0].user_id, name, mime, n, Buffer.concat(chunks)]);
+      res.writeHead(200, Object.assign({ "Content-Type": "application/json" }, CORS)); return res.end(JSON.stringify({ key, name, mime, size: n }));
+    } catch (e) { return fail(500, "Falha ao enviar."); }
+  }
+  const fm = /^\/f\/([a-f0-9]{24})/.exec(req.url || "");
+  if (fm) {
+    try {
+      await ready;
+      const r = await q("select name, mime, data from files where key=$1", [fm[1]]);
+      if (!r.rows.length) { res.writeHead(404, CORS); return res.end(); }
+      const f = r.rows[0], inline = IMG_OK.test(f.mime);
+      res.writeHead(200, Object.assign({ "Content-Type": f.mime, "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Disposition": (inline ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(f.name) }, CORS));
+      return res.end(f.data);
+    } catch (e) { res.writeHead(500, CORS); return res.end(); }
+  }
   const v = /^\/verify\?t=([a-f0-9]{48})/.exec(req.url || "");
   if (v) {
     try {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, screen } = require("electron");
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, screen, globalShortcut } = require("electron");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
@@ -8,6 +8,9 @@ let autoUpdater = null;
 try { autoUpdater = require("electron-updater").autoUpdater; } catch (e) { /* sem atualizador no modo de desenvolvimento */ }
 
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("ignore-gpu-blocklist");
+app.commandLine.appendSwitch("enable-gpu-rasterization");
+app.commandLine.appendSwitch("enable-zero-copy");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 app.setAppUserModelId("com.amigos.klap");
@@ -50,9 +53,10 @@ function ensureOverlay() {
   ov.webContents.on("did-finish-load", () => { if (ovData && !ov.isDestroyed()) ov.webContents.send("ov", ovData); });
   return ov;
 }
+let ovHidden = false; // Shift + ' liga e desliga
 function refreshOverlay() {
   const focused = mainWin && !mainWin.isDestroyed() && mainWin.isFocused();
-  const show = ovData && ovData.on && ovData.members && ovData.members.length && !focused && !!game;
+  const show = ovData && ovData.on && ovData.members && ovData.members.length && !focused && !ovHidden;
   if (!show) { if (ov && !ov.isDestroyed()) ov.hide(); return; }
   const w = ensureOverlay();
   w.setBounds(ovBounds(ovPos));
@@ -322,5 +326,10 @@ function startWithUpdates() {
   autoUpdater.checkForUpdates().catch(e => { ulog("erro: " + e); diagnose(e).then(msg => { upd = { state: "error", version: null, error: msg }; uiSay({ state: "error", msg }); }); });
 }
 
-app.whenReady().then(() => { try { app.setAsDefaultProtocolClient("klap"); } catch (e) { /* ignora */ } startGameWatcher(); startWithUpdates(); });
+function registerOvKey() {
+  const toggle = () => { ovHidden = !ovHidden; refreshOverlay(); if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("ov-toggle", { hidden: ovHidden }); };
+  for (const k of ["Shift+'", "Shift+Quote"]) { try { if (globalShortcut.register(k, toggle)) { ulog("atalho da sobreposição: " + k); return; } } catch (e) { /* tenta o próximo */ } }
+}
+app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch (e) { /* ignora */ } });
+app.whenReady().then(() => { registerOvKey(); try { app.setAsDefaultProtocolClient("klap"); } catch (e) { /* ignora */ } startGameWatcher(); startWithUpdates(); });
 app.on("window-all-closed", () => app.quit());

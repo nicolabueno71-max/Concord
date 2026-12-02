@@ -5,7 +5,8 @@ html,body{margin:0;background:transparent;overflow:hidden;font:600 14px "Segoe U
 #l{display:flex;flex-direction:column;gap:6px;padding:6px;align-items:flex-start}
 #l.r{align-items:flex-end}
 .p{display:flex;align-items:center;gap:8px;background:rgba(16,20,32,.84);color:#fff;border-radius:99px;padding:3px 14px 3px 3px;max-width:262px}
-.a{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#0e1424;font-weight:800;font-size:13px;flex:none;background-size:cover;background-position:center}
+.a{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#0e1424;font-weight:800;font-size:13px;flex:none;overflow:hidden;position:relative}
+.a img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 .a.s{box-shadow:0 0 0 2px #3ddc97}
 .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body><div id="l"></div>
@@ -15,8 +16,8 @@ window.host.onOverlay(d=>{
   l.className=(d.pos||"").endsWith("r")?"r":"";l.innerHTML="";
   (d.members||[]).forEach(m=>{
     const p=document.createElement("div");p.className="p";
-    const a=document.createElement("div");a.className="a"+(m.speaking?" s":"");a.style.background=m.color;
-    if(m.av){a.style.backgroundImage="url("+m.av+")";}else a.textContent=m.initial;
+    const a=document.createElement("div");a.className="a"+(m.speaking?" s":"");a.style.backgroundColor=m.color;a.textContent=m.initial;
+    if(m.av){const im=document.createElement("img");im.src=m.av;im.onerror=()=>im.remove();a.textContent="";a.appendChild(im);}
     const n=document.createElement("div");n.className="n";n.textContent=m.name;
     p.append(a,n);l.appendChild(p);
   });
