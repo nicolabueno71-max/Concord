@@ -1,4 +1,4 @@
-KLAP 2.2
+KLAP 2.3
 
 ENDERECO DO SERVIDOR
   Ja vem configurado em app/config.js (https://klap-uvn5.onrender.com). Ninguem precisa digitar.
@@ -29,3 +29,12 @@ ATUALIZACOES AUTOMATICAS
 JOGOS
   O Klap reconhece o jogo em primeiro plano, mostra no seu painel e para os amigos
   (Ajustes > Jogos e sobreposicao). A sobreposicao so aparece quando voce esta jogando.
+
+NOVIDADES DA 2.3 (etapa 1)
+  Celular: a barra lateral fecha tocando fora dela ou deslizando para a esquerda, e abre deslizando da borda.
+  Todas as janelas tem um "x" pequeno no canto superior direito. Ajustes e Config. do servidor tem tamanho fixo, com rolagem.
+  Caixas de marcar novas (quadrado roxo com animacao). Tela de carregamento ao abrir (inclui a verificacao de atualizacao).
+  PC: abre maximizado, com barra de titulo propria do Klap (voltar/avancar, minimizar, maximizar, fechar).
+  Fotos: ao escolher uma imagem abre o recorte (arrastar e zoom). Menu "Selecione uma imagem" so mostra "Remover imagem" se houver imagem.
+  Convites: botao ao lado do nome do servidor (lista de amigos + link). O codigo saiu do app. Quem recebe o link clica e entra.
+  Config. do servidor ganhou abas laterais e a aba "Canais" (criar, renomear com emojis, apagar).

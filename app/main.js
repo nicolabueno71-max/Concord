@@ -15,6 +15,26 @@ app.setAppUserModelId("com.amigos.klap");
 let mainWin = null, ov = null, ovData = null, ovPos = "tl", game = null, watcher = null;
 const preload = path.join(__dirname, "preload.js");
 
+/* ---------- uma só janela do Klap + links klap://invite/codigo ---------- */
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+let pendingLink = (process.argv.find(a => /^klap:\/\//i.test(a)) || null);
+function handleLink(u) {
+  if (!/^klap:\/\//i.test(u || "")) return;
+  if (mainWin && !mainWin.isDestroyed()) {
+    if (mainWin.isMinimized()) mainWin.restore();
+    mainWin.focus(); mainWin.webContents.send("deeplink", u);
+  } else pendingLink = u;
+}
+app.on("second-instance", (e, argv) => {
+  const u = argv.find(a => /^klap:\/\//i.test(a));
+  if (u) handleLink(u); else if (mainWin && !mainWin.isDestroyed()) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.focus(); }
+});
+ipcMain.on("win-ctl", (e, a) => {
+  const w = BrowserWindow.fromWebContents(e.sender); if (!w) return;
+  if (a === "min") w.minimize(); else if (a === "max") { if (w.isMaximized()) w.unmaximize(); else w.maximize(); } else if (a === "close") w.close();
+});
+ipcMain.handle("win-ismax", e => { const w = BrowserWindow.fromWebContents(e.sender); return !!w && w.isMaximized(); });
+
 /* ---------- sobreposição (mostra quem está falando por cima dos jogos) ---------- */
 function ovBounds(pos) {
   const wa = screen.getPrimaryDisplay().workArea, w = 280, h = Math.min(560, wa.height - 32), m = 16;
@@ -174,11 +194,17 @@ function fixShortcuts() {
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1180, height: 760, minWidth: 420, minHeight: 520, title: "Klap",
+    width: 1180, height: 760, minWidth: 420, minHeight: 520, title: "Klap", frame: false, show: false,
     icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true, backgroundColor: "#0f1523",
     webPreferences: { backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required", contextIsolation: true, preload }
   });
   mainWin = win;
+  win.once("ready-to-show", () => { win.maximize(); win.show(); });
+  const st = () => { if (!win.isDestroyed()) win.webContents.send("win-state", { max: win.isMaximized() }); };
+  win.on("maximize", st); win.on("unmaximize", st);
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (e, url) => { if (url !== win.webContents.getURL()) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+  win.webContents.on("did-finish-load", () => { if (pendingLink) { win.webContents.send("deeplink", pendingLink); pendingLink = null; } });
   session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(["media", "display-capture", "fullscreen"].includes(p)));
   session.defaultSession.setDisplayMediaRequestHandler(async (req, callback) => {
     try {
@@ -284,31 +310,17 @@ ipcMain.handle("update-check", async () => {
   } catch (e) { ulog("erro: " + ((e && e.stack) || e)); const msg = await diagnose(e); upd = { state: "error", version: null, error: msg }; return { current: app.getVersion(), error: msg }; }
 });
 
-// A cada abertura: confere se há versão nova, baixa, instala e reabre sozinho.
+// A cada abertura: abre a janela principal (tela de carregamento) e confere a versão nova por dentro dela.
 function startWithUpdates() {
-  if (!app.isPackaged || !autoUpdater) { createWindow(); return; }
+  createWindow();
+  uiSay = d => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("upd-ui", d); };
+  if (!app.isPackaged || !autoUpdater) return;
   setupUpdater();
-  const sp = new BrowserWindow({
-    width: 400, height: 280, frame: false, resizable: false, center: true, show: false, backgroundColor: "#151c2e",
-    icon: path.join(__dirname, "build", "icon.png"), webPreferences: { contextIsolation: true, preload }
-  });
-  sp.once("ready-to-show", () => sp.show());
-  sp.loadFile("updater.html");
-  let done = false, busy = false;
-  const go = () => {
-    if (done) return; done = true; createWindow(); if (!sp.isDestroyed()) sp.close();
-    uiSay = d => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("upd-ui", d); };
-  };
-  uiSay = d => {
-    if (!sp.isDestroyed()) sp.webContents.send("upd", d);
-    if (d.state === "downloading") busy = true;
-    if (d.state === "latest") go();
-    if (d.state === "error") setTimeout(go, 4500);
-  };
-  setTimeout(() => { if (!busy && !done) go(); }, 15000);
+  upd.state = "checking";
+  setTimeout(() => { if (upd.state === "checking") { upd = { state: "latest", version: app.getVersion(), error: null }; uiSay({ state: "latest" }); } }, 15000);
   ulog("iniciando o Klap " + app.getVersion());
   autoUpdater.checkForUpdates().catch(e => { ulog("erro: " + e); diagnose(e).then(msg => { upd = { state: "error", version: null, error: msg }; uiSay({ state: "error", msg }); }); });
 }
 
-app.whenReady().then(() => { startGameWatcher(); startWithUpdates(); });
+app.whenReady().then(() => { try { app.setAsDefaultProtocolClient("klap"); } catch (e) { /* ignora */ } startGameWatcher(); startWithUpdates(); });
 app.on("window-all-closed", () => app.quit());

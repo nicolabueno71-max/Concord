@@ -327,7 +327,7 @@ async function resume(ws, c, m) {
 }
 
 /* ---------- comandos ---------- */
-const slug = s => String(s || "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\u00c0-\u017f_-]/g, "").slice(0, 24);
+const slug = s => Array.from(String(s || "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\u00c0-\u017f_\-\p{Extended_Pictographic}\u200d\ufe0f]/gu, "")).slice(0, 24).join("");
 const err = (ws, msg) => send(ws, { t: "err", msg });
 async function handle(ws, c, m) {
   await ready;
@@ -497,6 +497,21 @@ async function handle(ws, c, m) {
       if (!name) break;
       await q("insert into channels(server_id, name, kind) values($1,$2,$3)", [sid, name, kind]); await pushState(sid); break;
     }
+    case "channel.update": {
+      const ci = await chanInfo(m.id);
+      if (!ci || !need(c, ci.server_id, P.CHANNELS)) break;
+      const name = ci.kind === "text" ? slug(m.name) : Array.from(clip(m.name, 40)).slice(0, 24).join("");
+      if (!name) return err(ws, "Dê um nome ao canal.");
+      await q("update channels set name=$1 where id=$2", [name, ci.id]);
+      chanCache.delete(ci.id); await pushState(ci.server_id); break;
+    }
+    case "invite.info": {
+      const code = String(m.code || "").trim().toLowerCase();
+      const r = await q("select s.id, s.name, s.ic_v, (select count(*) from members x where x.server_id=s.id) as n from servers s where s.invite=$1", [code]);
+      if (!r.rows.length) return send(ws, { t: "invinfo", code, ok: false });
+      const x = r.rows[0];
+      send(ws, { t: "invinfo", code, ok: true, id: x.id, name: x.name, ic: x.ic_v || 0, n: Number(x.n) }); break;
+    }
     case "channel.delete": {
       const ci = await chanInfo(m.id);
       if (!ci || !need(c, ci.server_id, P.CHANNELS)) break;
@@ -641,6 +656,22 @@ const srv = http.createServer(async (req, res) => {
       await q("update users set email_verified=true where id=$1 and email_l=$2", [row.user_id, String(row.email).toLowerCase()]);
       await q("delete from email_tokens where token_hash=$1", [h]);
       return page(res, 200, "E-mail confirmado!", "Pronto. Volte ao Klap e entre na sua conta.");
+    } catch (e) { return page(res, 500, "Algo deu errado", "Tente de novo daqui a pouco."); }
+  }
+  const iv = /^\/i\/([a-f0-9]{8})/.exec(req.url || "");
+  if (iv) {
+    try {
+      await ready;
+      const r = await q("select name from servers where invite=$1", [iv[1]]);
+      if (!r.rows.length) return page(res, 404, "Convite inválido", "Este convite não existe mais.");
+      const nm = String(r.rows[0].name).replace(/[<>&"]/g, "");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Convite do Klap</title>' +
+        '<body style="font-family:Segoe UI,Arial,sans-serif;background:#0f1523;color:#e9eefb;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">' +
+        '<div style="max-width:420px;padding:24px"><div style="width:64px;height:64px;border-radius:18px;background:#6757f0;margin:0 auto 18px;display:grid;place-items:center;font-size:34px;font-weight:800">K</div>' +
+        '<p style="color:#8b99b8;margin:0 0 6px">Você foi convidado para</p><h1 style="margin:0 0 22px">' + nm + '</h1>' +
+        '<a href="klap://invite/' + iv[1] + '" style="background:#6757f0;color:#fff;padding:13px 26px;border-radius:12px;text-decoration:none;font-weight:600;display:inline-block">Abrir no Klap</a>' +
+        '<p style="color:#8b99b8;font-size:14px;margin-top:22px">Se nada acontecer, abra o Klap e cole este link em uma conversa ou peça para a pessoa te enviar o convite pelo próprio Klap.</p></div></body>');
     } catch (e) { return page(res, 500, "Algo deu errado", "Tente de novo daqui a pouco."); }
   }
   const m = /^\/([abs])\/(\d+)/.exec(req.url || "");
