@@ -74,3 +74,6 @@ ATUALIZACAO AUTOMATICA DO CELULAR (Android)
   e instale o APK novo (aba Actions > Klap-Android, ou a release). Dai em diante atualiza por cima.
   Na primeira atualizacao o Android pede "Permitir desta fonte": ative e volte ao Klap.
   O arquivo mobile/klap.keystore (chave de assinatura) PRECISA continuar no repositorio e nao pode mudar.
+
+TELA COMPARTILHADA: aparece borrada com "Clique para assistir" (ninguem assiste sem querer).
+  Ao clicar, abre grande e as pessoas ficam em tiles pequenos embaixo. "Parar de assistir" volta ao normal.
