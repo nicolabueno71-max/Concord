@@ -1,4 +1,4 @@
-KLAP 2.4 (revisao 2)
+KLAP 2.6
 
 ENDERECO DO SERVIDOR
   Ja vem configurado em app/config.js (https://klap-uvn5.onrender.com). Ninguem precisa digitar.
@@ -20,7 +20,7 @@ LOGIN COM GOOGLE (opcional): veja a versao anterior do guia (Google Cloud + GOOG
 ATUALIZACOES AUTOMATICAS
   Cada vez que voce envia arquivos ao GitHub, o build publica uma versao nova sozinho
   (2.2.<numero>, sempre um numero que ainda nao existe). Voce NAO precisa mexer em "version".
-  Para mudar o inicio do numero (ex: 2.3), edite "version" em app/package.json para 2.3.0.
+  Para mudar o inicio do numero (ex: 2.3), edite "version" em app/package.json (hoje 2.6.0).
   O programa instalado leva dentro dele o app-update.yml (o build grava) e, se algum dia
   faltar, o Klap cria um igual sozinho. O repositorio precisa ser PUBLICO.
   Em Ajustes > Conta e atualizacoes ha o botao "Verificar atualizacoes".

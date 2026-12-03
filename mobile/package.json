@@ -1,6 +1,6 @@
 {
   "name": "klap-mobile",
-  "version": "2.4.0",
+  "version": "2.6.0",
   "private": true,
   "dependencies": {
     "@capacitor/android": "6.1.2",
