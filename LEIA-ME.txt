@@ -1,4 +1,4 @@
-KLAP 2.4
+KLAP 2.4 (revisao 2)
 
 ENDERECO DO SERVIDOR
   Ja vem configurado em app/config.js (https://klap-uvn5.onrender.com). Ninguem precisa digitar.
@@ -51,3 +51,17 @@ NOVIDADES DA 2.4
   Ruido: nova opcao "Supressao de ruido reforcada" (filtro automatico) ligada por padrao.
   Android: tamanho da janelinha minimizada nas configuracoes e links klap://invite/... abrem o app.
 IMPORTANTE: mande a pasta server atualizada para o Render. O servidor cria sozinho as tabelas/colunas novas ao iniciar.
+
+NOVIDADES DESTA REVISAO
+  Calls: clicar no canal de voz ja entra na call (tela no modelo do Discord, com chat da call).
+         Sair da call volta para o chat de texto. Se a conexao cair (app minimizado), o Klap volta
+         sozinho e reentra na call, sem avisos.
+  PC:    o Klap fica em segundo plano na bandeja ao fechar a janela (Ajustes > Aplicativo).
+         Para sair de vez: botao direito no icone da bandeja > Sair. Sobreposicao: Ctrl + ` .
+  Celular: bolinha da call sobre outros apps (precisa permitir "Exibir sobre outros apps"),
+         ajustes em lista como no Discord, seletor proprio de fotos e arquivos.
+  Mensagens: botao direito (PC) ou segurar (celular) abre reagir, editar, responder, encaminhar,
+         fixar, copiar, excluir, salvar imagem. Excluir so para dono/cargo com permissao.
+  Fechar o app ou sair da conta derruba da call e marca offline.
+  Supressor de ruido: Ajustes > Voz e video > Supressor (Suave, Forte, Maximo).
+  IMPORTANTE: atualize o servidor (Render) junto com o app: o servidor ganhou reacoes, edicao e fixar.

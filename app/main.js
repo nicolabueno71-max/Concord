@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, screen, globalShortcut } = require("electron");
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, screen, globalShortcut, Tray, Menu, nativeImage } = require("electron");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
@@ -15,6 +15,7 @@ app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 app.setAppUserModelId("com.amigos.klap");
 
+let tray = null, quitting = false, keepBg = true;
 let mainWin = null, ov = null, ovData = null, ovPos = "tl", game = null, watcher = null;
 const preload = path.join(__dirname, "preload.js");
 
@@ -24,14 +25,34 @@ let pendingLink = (process.argv.find(a => /^klap:\/\//i.test(a)) || null);
 function handleLink(u) {
   if (!/^klap:\/\//i.test(u || "")) return;
   if (mainWin && !mainWin.isDestroyed()) {
-    if (mainWin.isMinimized()) mainWin.restore();
-    mainWin.focus(); mainWin.webContents.send("deeplink", u);
+    showMain(); mainWin.webContents.send("deeplink", u);
   } else pendingLink = u;
 }
 app.on("second-instance", (e, argv) => {
   const u = argv.find(a => /^klap:\/\//i.test(a));
-  if (u) handleLink(u); else if (mainWin && !mainWin.isDestroyed()) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.focus(); }
+  if (u) handleLink(u); else showMain();
 });
+function showMain() {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show(); mainWin.focus();
+}
+function makeTray() {
+  if (tray) return;
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 16, height: 16 });
+    tray = new Tray(img);
+    tray.setToolTip("Klap");
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: "Abrir o Klap", click: showMain },
+      { type: "separator" },
+      { label: "Sair do Klap (fica offline e sai da call)", click: () => { quitting = true; app.quit(); } }
+    ]));
+    tray.on("click", showMain);
+  } catch (e) { tray = null; }
+}
+ipcMain.on("set-bg", (e, v) => { keepBg = !!v; });
+ipcMain.on("quit-app", () => { quitting = true; app.quit(); });
 ipcMain.on("win-ctl", (e, a) => {
   const w = BrowserWindow.fromWebContents(e.sender); if (!w) return;
   if (a === "min") w.minimize(); else if (a === "max") { if (w.isMaximized()) w.unmaximize(); else w.maximize(); } else if (a === "close") w.close();
@@ -53,7 +74,7 @@ function ensureOverlay() {
   ov.webContents.on("did-finish-load", () => { if (ovData && !ov.isDestroyed()) ov.webContents.send("ov", ovData); });
   return ov;
 }
-let ovHidden = false; // Shift + ' liga e desliga
+let ovHidden = false; // Ctrl + ` liga e desliga
 function refreshOverlay() {
   const focused = mainWin && !mainWin.isDestroyed() && mainWin.isFocused();
   const show = ovData && ovData.on && ovData.members && ovData.members.length && !focused && !ovHidden;
@@ -149,7 +170,7 @@ function startGameWatcher() {
 }
 ipcMain.handle("game-now", () => game ? { name: game.name, icon: game.icon } : null);
 ipcMain.on("app-version", e => { e.returnValue = app.getVersion(); });
-app.on("before-quit", () => { if (watcher) { try { watcher.kill(); } catch (e) { /* ignora */ } } });
+app.on("before-quit", () => { quitting = true; if (watcher) { try { watcher.kill(); } catch (e) { /* ignora */ } } });
 
 /* ---------- login com o Google (navegador padrão + PKCE) ---------- */
 ipcMain.handle("google-login", async (e, o) => {
@@ -229,6 +250,10 @@ function createWindow() {
   });
   win.on("focus", () => { win.webContents.focus(); refreshOverlay(); });
   win.on("blur", refreshOverlay);
+  win.on("close", e => {
+    if (quitting || !keepBg || !tray) return;
+    e.preventDefault(); win.hide(); refreshOverlay();
+  });
   win.on("closed", () => { if (ov && !ov.isDestroyed()) ov.destroy(); mainWin = null; });
   win.loadFile("index.html");
   fixShortcuts();
@@ -301,7 +326,7 @@ function setupUpdater() {
   autoUpdater.on("checking-for-update", () => { upd.state = "checking"; ulog("procurando atualização (versão atual " + app.getVersion() + ")"); uiSay({ state: "checking" }); });
   autoUpdater.on("update-available", i => { upd = { state: "downloading", version: i.version, error: null }; ulog("baixando " + i.version); uiSay({ state: "downloading", version: i.version, pct: 0 }); });
   autoUpdater.on("download-progress", p => uiSay({ state: "downloading", pct: Math.round(p.percent) }));
-  autoUpdater.on("update-downloaded", () => { upd.state = "downloaded"; ulog("baixada; instalando"); uiSay({ state: "installing" }); setTimeout(() => autoUpdater.quitAndInstall(true, true), 1200); });
+  autoUpdater.on("update-downloaded", () => { upd.state = "downloaded"; ulog("baixada; instalando"); uiSay({ state: "installing" }); setTimeout(() => { quitting = true; autoUpdater.quitAndInstall(true, true); }, 1200); });
   autoUpdater.on("update-not-available", () => { upd = { state: "latest", version: app.getVersion(), error: null }; ulog("sem novidades"); uiSay({ state: "latest" }); });
   autoUpdater.on("error", e => { ulog("erro: " + ((e && e.stack) || e)); diagnose(e).then(msg => { upd = { state: "error", version: null, error: msg }; ulog("diagnóstico: " + msg); uiSay({ state: "error", msg }); }); });
 }
@@ -328,8 +353,8 @@ function startWithUpdates() {
 
 function registerOvKey() {
   const toggle = () => { ovHidden = !ovHidden; refreshOverlay(); if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("ov-toggle", { hidden: ovHidden }); };
-  for (const k of ["Shift+'", "Shift+Quote"]) { try { if (globalShortcut.register(k, toggle)) { ulog("atalho da sobreposição: " + k); return; } } catch (e) { /* tenta o próximo */ } }
+  for (const k of ["Control+`", "Control+Backquote", "CommandOrControl+`"]) { try { if (globalShortcut.register(k, toggle)) { ulog("atalho da sobreposição: " + k); return; } } catch (e) { /* tenta o próximo */ } }
 }
 app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch (e) { /* ignora */ } });
-app.whenReady().then(() => { registerOvKey(); try { app.setAsDefaultProtocolClient("klap"); } catch (e) { /* ignora */ } startGameWatcher(); startWithUpdates(); });
+app.whenReady().then(() => { makeTray(); registerOvKey(); try { app.setAsDefaultProtocolClient("klap"); } catch (e) { /* ignora */ } startGameWatcher(); startWithUpdates(); });
 app.on("window-all-closed", () => app.quit());

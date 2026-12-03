@@ -54,6 +54,13 @@ alter table messages add column if not exists att jsonb;
 alter table dm_messages add column if not exists att jsonb;
 create table if not exists bans(server_id int not null, user_id int not null, primary key(server_id, user_id));
 create table if not exists files(key text primary key, user_id int, name text, mime text, size int, data bytea, created_at timestamptz default now());
+alter table messages add column if not exists edited boolean default false;
+alter table messages add column if not exists reply jsonb;
+alter table messages add column if not exists pinned boolean default false;
+alter table dm_messages add column if not exists edited boolean default false;
+alter table dm_messages add column if not exists reply jsonb;
+alter table dm_messages add column if not exists pinned boolean default false;
+create table if not exists reactions(kind text not null, msg_id bigint not null, user_id int not null, emoji text not null, primary key(kind, msg_id, user_id, emoji));
 update users set display_l=lower(display) where display is not null and display<>'' and display_l is null;
 `;
 const ready = q(SCHEMA).then(() => console.log("Banco pronto")).catch(e => { console.error("Erro no banco:", e.message); throw e; });
@@ -195,7 +202,7 @@ function voiceState(sid) {
   const v = {};
   for (const c of conns.values()) {
     if (c.user && c.voice && c.voice.server === sid)
-      (v[c.voice.channel] = v[c.voice.channel] || []).push({ id: c.cid, uid: c.user.id, name: c.user.username, sharing: c.sharing, cam: c.cam, forced: c.forced, sdeaf: c.sdeaf });
+      (v[c.voice.channel] = v[c.voice.channel] || []).push({ id: c.cid, uid: c.user.id, name: c.user.username, sharing: c.sharing, cam: c.cam, forced: c.forced, sdeaf: c.sdeaf, mute: !!c.smute, deaf: !!c.sdf });
   }
   return v;
 }
@@ -249,6 +256,26 @@ async function canDm(a, b) {
   if (f.rows.length) return true;
   const s = await q("select 1 from members p join members o on o.server_id=p.server_id where p.user_id=$1 and o.user_id=$2", [a, b]);
   return s.rows.length > 0;
+}
+
+/* ---------- reações, respostas, edição, fixar ---------- */
+const TBL = { m: "messages", d: "dm_messages" };
+const EMO_OK = s => { const t = String(s || ""); return t.length > 0 && t.length <= 16 && !/[<>&"'\s]/.test(t); };
+async function withRx(kind, rows) {
+  if (!rows.length) return rows;
+  const r = await q("select msg_id, emoji, user_id from reactions where kind=$1 and msg_id = any($2)", [kind, rows.map(x => Number(x.id))]);
+  const map = new Map();
+  for (const x of r.rows) { const k = Number(x.msg_id); if (!map.has(k)) map.set(k, {}); const o = map.get(k); (o[x.emoji] = o[x.emoji] || []).push(x.user_id); }
+  return rows.map(x => Object.assign({}, x, { rx: map.get(Number(x.id)) || {} }));
+}
+async function rxOf(kind, id) { return (await withRx(kind, [{ id }]))[0].rx; }
+async function replyRef(kind, ref, scope) {
+  if (!ref || !Number.isFinite(Number(ref.id))) return null;
+  const r = kind === "m"
+    ? await q("select id, user_id, name, text, att from messages where id=$1 and channel_id=$2", [Number(ref.id), scope])
+    : await q("select id, user_id, name, text, att from dm_messages where id=$1 and a=$2 and b=$3", [Number(ref.id), scope[0], scope[1]]);
+  const x = r.rows[0]; if (!x) return null;
+  return { id: Number(x.id), uid: x.user_id, name: x.name, text: String(x.text || "").slice(0, 120), att: !!x.att };
 }
 
 /* ---------- autenticação ---------- */
@@ -341,7 +368,7 @@ const slug = s => Array.from(String(s || "").trim().toLowerCase().replace(/\s+/g
 const err = (ws, msg) => send(ws, { t: "err", msg });
 async function okAtt(a, uid) {
   if (!a || typeof a !== "object" || !/^[a-f0-9]{24}$/.test(String(a.key || ""))) return null;
-  const r = await q("select key, name, mime, size from files where key=$1 and user_id=$2", [a.key, uid]);
+  const r = await q("select key, name, mime, size from files where key=$1", [a.key]);
   return r.rows[0] || null;
 }
 async function handle(ws, c, m) {
@@ -360,7 +387,14 @@ async function handle(ws, c, m) {
   if (!c.user) return;
   const uid = c.user.id;
   switch (m.t) {
-    case "logout": { if (c.th) await q("delete from sessions where token=$1", [c.th]); break; }
+    case "logout": {
+      if (c.th) await q("delete from sessions where token=$1", [c.th]);
+      const was = c.user; if (c.voice) { const sid = c.voice.server; c.voice = null; pushVoice(sid); }
+      c.user = null; c.roles = new Map();
+      if (was && !online(was.id)) { presence(was.id, false); if (userAct.delete(was.id)) for (const [w, x] of conns) if (x.user) send(w, { t: "activity", uid: was.id, act: null }); }
+      try { ws.close(); } catch (e) { /* ignora */ }
+      break;
+    }
 
     /* ---- perfil ---- */
     case "profile.get": {
@@ -442,16 +476,17 @@ async function handle(ws, c, m) {
       const peer = Number(m.peer);
       if (!(await canDm(uid, peer))) break;
       const [a, b] = pair(uid, peer);
-      const r = await q("select id, user_id as uid, name, text, att, ts from dm_messages where a=$1 and b=$2 order by id desc limit 60", [a, b]);
-      send(ws, { t: "dmhist", peer, msgs: r.rows.reverse() }); break;
+      const r = await q("select id, user_id as uid, name, text, att, ts, edited, reply, pinned from dm_messages where a=$1 and b=$2 order by id desc limit 60", [a, b]);
+      send(ws, { t: "dmhist", peer, msgs: await withRx("d", r.rows.reverse()) }); break;
     }
     case "dm.chat": {
       const peer = Number(m.peer), text = String(m.text || "").slice(0, 2000);
       const att = await okAtt(m.att, uid);
       if ((!text.trim() && !att) || !(await canDm(uid, peer))) break;
       const [a, b] = pair(uid, peer);
-      const r = await q("insert into dm_messages(a, b, user_id, name, text, att) values($1,$2,$3,$4,$5,$6) returning id, ts", [a, b, uid, c.user.username, text, att ? JSON.stringify(att) : null]);
-      const msg = { id: r.rows[0].id, a, b, uid, name: c.user.username, text, att, ts: r.rows[0].ts };
+      const reply = await replyRef("d", m.reply, [a, b]);
+      const r = await q("insert into dm_messages(a, b, user_id, name, text, att, reply) values($1,$2,$3,$4,$5,$6,$7) returning id, ts", [a, b, uid, c.user.username, text, att ? JSON.stringify(att) : null, reply ? JSON.stringify(reply) : null]);
+      const msg = { id: r.rows[0].id, a, b, uid, name: c.user.username, text, att, reply, rx: {}, ts: r.rows[0].ts };
       for (const [w, x] of conns) if (x.user && (x.user.id === a || x.user.id === b)) send(w, { t: "dm", msg });
       break;
     }
@@ -459,7 +494,7 @@ async function handle(ws, c, m) {
     case "dm.delete": {
       const r = await q("select id, a, b, user_id from dm_messages where id=$1", [Number(m.id)]);
       const row = r.rows[0]; if (!row || row.user_id !== uid) break;
-      await q("delete from dm_messages where id=$1", [row.id]);
+      await q("delete from dm_messages where id=$1", [row.id]); await q("delete from reactions where kind='d' and msg_id=$1", [row.id]);
       for (const [w, x] of conns) if (x.user && (x.user.id === row.a || x.user.id === row.b)) send(w, { t: "dmdel", a: row.a, b: row.b, id: row.id });
       break;
     }
@@ -626,39 +661,99 @@ async function handle(ws, c, m) {
     /* ---- chat e voz ---- */
     case "history": {
       const ci = await chanInfo(m.ch);
-      if (!ci || ci.kind !== "text" || !c.roles.has(ci.server_id)) break;
-      const r = await q("select id, user_id as uid, name, text, att, ts from messages where channel_id=$1 order by id desc limit 60", [ci.id]);
-      send(ws, { t: "history", ch: ci.id, msgs: r.rows.reverse().map(x => ({ ...x, ch: ci.id })) });
+      if (!ci || !c.roles.has(ci.server_id)) break;
+      const r = await q("select id, user_id as uid, name, text, att, ts, edited, reply, pinned from messages where channel_id=$1 order by id desc limit 60", [ci.id]);
+      send(ws, { t: "history", ch: ci.id, msgs: (await withRx("m", r.rows.reverse())).map(x => ({ ...x, ch: ci.id })) });
       break;
     }
     case "chat": {
       const ci = await chanInfo(m.ch);
-      if (!ci || ci.kind !== "text" || !need(c, ci.server_id, P.SEND)) break;
+      if (!ci || !need(c, ci.server_id, P.SEND)) break;
       const text = String(m.text || "").slice(0, 2000), att = await okAtt(m.att, uid);
       if (!text.trim() && !att) break;
-      const r = await q("insert into messages(channel_id, user_id, name, text, att) values($1,$2,$3,$4,$5) returning id, ts", [ci.id, uid, c.user.username, text, att ? JSON.stringify(att) : null]);
-      const msg = { id: r.rows[0].id, ch: ci.id, uid, name: c.user.username, text, att, ts: r.rows[0].ts };
+      const reply = await replyRef("m", m.reply, ci.id);
+      const r = await q("insert into messages(channel_id, user_id, name, text, att, reply) values($1,$2,$3,$4,$5,$6) returning id, ts", [ci.id, uid, c.user.username, text, att ? JSON.stringify(att) : null, reply ? JSON.stringify(reply) : null]);
+      const msg = { id: r.rows[0].id, ch: ci.id, uid, name: c.user.username, text, att, reply, rx: {}, ts: r.rows[0].ts };
       for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "chat", msg });
       break;
     }
     case "msg.delete": {
       const ci = await chanInfo(m.ch);
-      if (!ci || ci.kind !== "text" || !c.roles.has(ci.server_id)) break;
+      if (!ci || !c.roles.has(ci.server_id)) break;
       const r = await q("select user_id from messages where id=$1 and channel_id=$2", [Number(m.id), ci.id]);
       if (!r.rows.length) break;
       if (r.rows[0].user_id !== uid && !need(c, ci.server_id, P.DELMSG)) break;
       await q("delete from messages where id=$1", [Number(m.id)]);
+      await q("delete from reactions where kind='m' and msg_id=$1", [Number(m.id)]);
       for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "msgdel", ch: ci.id, id: Number(m.id) });
       break;
     }
+    case "msg.edit": {
+      const ci = await chanInfo(m.ch);
+      if (!ci || !c.roles.has(ci.server_id)) break;
+      const text = String(m.text || "").slice(0, 2000); if (!text.trim()) break;
+      const r = await q("update messages set text=$1, edited=true where id=$2 and channel_id=$3 and user_id=$4 returning id", [text, Number(m.id), ci.id, uid]);
+      if (!r.rows.length) break;
+      for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "msgedit", k: "m", ch: ci.id, id: Number(m.id), text });
+      break;
+    }
+    case "dm.edit": {
+      const text = String(m.text || "").slice(0, 2000); if (!text.trim()) break;
+      const r = await q("update dm_messages set text=$1, edited=true where id=$2 and user_id=$3 returning id, a, b", [text, Number(m.id), uid]);
+      if (!r.rows.length) break;
+      const row = r.rows[0];
+      for (const [w, x] of conns) if (x.user && (x.user.id === row.a || x.user.id === row.b)) send(w, { t: "msgedit", k: "d", a: row.a, b: row.b, id: row.id, text });
+      break;
+    }
+    case "msg.pin": {
+      const ci = await chanInfo(m.ch);
+      if (!ci || !c.roles.has(ci.server_id) || !need(c, ci.server_id, P.DELMSG)) break;
+      await q("update messages set pinned=$1 where id=$2 and channel_id=$3", [!!m.on, Number(m.id), ci.id]);
+      for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "msgpin", k: "m", ch: ci.id, id: Number(m.id), on: !!m.on });
+      break;
+    }
+    case "dm.pin": {
+      const r = await q("select id, a, b from dm_messages where id=$1", [Number(m.id)]);
+      const row = r.rows[0]; if (!row || (row.a !== uid && row.b !== uid)) break;
+      await q("update dm_messages set pinned=$1 where id=$2", [!!m.on, row.id]);
+      for (const [w, x] of conns) if (x.user && (x.user.id === row.a || x.user.id === row.b)) send(w, { t: "msgpin", k: "d", a: row.a, b: row.b, id: row.id, on: !!m.on });
+      break;
+    }
+    case "react": {
+      if (!EMO_OK(m.emoji)) break;
+      const id = Number(m.id);
+      if (m.k === "d") {
+        const r = await q("select id, a, b from dm_messages where id=$1", [id]);
+        const row = r.rows[0]; if (!row || (row.a !== uid && row.b !== uid)) break;
+        const del = await q("delete from reactions where kind='d' and msg_id=$1 and user_id=$2 and emoji=$3", [id, uid, m.emoji]);
+        if (!del.rowCount) await q("insert into reactions(kind, msg_id, user_id, emoji) values('d',$1,$2,$3) on conflict do nothing", [id, uid, m.emoji]);
+        const rx = await rxOf("d", id);
+        for (const [w, x] of conns) if (x.user && (x.user.id === row.a || x.user.id === row.b)) send(w, { t: "rx", k: "d", a: row.a, b: row.b, id, rx });
+      } else {
+        const ci = await chanInfo(m.ch);
+        if (!ci || !c.roles.has(ci.server_id)) break;
+        const r = await q("select id from messages where id=$1 and channel_id=$2", [id, ci.id]); if (!r.rows.length) break;
+        const del = await q("delete from reactions where kind='m' and msg_id=$1 and user_id=$2 and emoji=$3", [id, uid, m.emoji]);
+        if (!del.rowCount) await q("insert into reactions(kind, msg_id, user_id, emoji) values('m',$1,$2,$3) on conflict do nothing", [id, uid, m.emoji]);
+        const rx = await rxOf("m", id);
+        for (const [w, x] of conns) if (x.user && x.roles.has(ci.server_id)) send(w, { t: "rx", k: "m", ch: ci.id, id, rx });
+      }
+      break;
+    }
+    case "mstate": { c.smute = !!m.mute; c.sdf = !!m.deaf; if (c.voice) pushVoice(c.voice.server); break; }
+    case "ping": send(ws, { t: "pong" }); break;
+    case "bye": { try { ws.close(); } catch (e) { /* ignora */ } break; }
     case "vjoin": {
       const ci = await chanInfo(m.ch);
       if (!ci || ci.kind !== "voice" || !c.roles.has(ci.server_id)) break;
-      for (const x of conns.values()) if (x !== c && x.user && x.user.id === uid && x.voice) return send(ws, { t: "vdenied", msg: "Sua conta já está em uma call em outro aparelho. Saia de lá primeiro." });
+      for (const [ow, x] of conns) if (x !== c && x.user && x.user.id === uid && x.voice) {
+        if (m.re) { const os = x.voice.server; x.voice = null; x.sharing = false; x.cam = false; pushVoice(os); try { ow.terminate(); } catch (e) { /* ignora */ } }
+        else return send(ws, { t: "vdenied", msg: "Sua conta já está em uma call em outro aparelho. Saia de lá primeiro." });
+      }
       const old = c.voice ? c.voice.server : null;
       const ids = [];
       for (const x of conns.values()) if (x !== c && x.voice && x.voice.channel === ci.id) ids.push(x.cid);
-      c.voice = { server: ci.server_id, channel: ci.id }; c.sharing = false; c.cam = false;
+      c.voice = { server: ci.server_id, channel: ci.id }; c.sharing = false; c.cam = false; c.smute = !!m.mute; c.sdf = !!m.deaf;
       send(ws, { t: "vpeers", ids });
       send(ws, { t: "forcemute", on: !!c.forced }); send(ws, { t: "forcedeaf", on: !!c.sdeaf });
       if (old !== null && old !== ci.server_id) pushVoice(old);
@@ -795,6 +890,13 @@ const srv = http.createServer(async (req, res) => {
         '<p style="color:#8b99b8;font-size:14px;margin-top:22px">Se nada acontecer, abra o Klap e cole este link em uma conversa ou peça para a pessoa te enviar o convite pelo próprio Klap.</p></div></body>');
     } catch (e) { return page(res, 500, "Algo deu errado", "Tente de novo daqui a pouco."); }
   }
+  const ml = /^\/m\/(\d+)\/(\d+)/.exec(req.url || "");
+  if (ml) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Klap</title>' +
+      '<body style="font-family:Segoe UI,Arial,sans-serif;background:#0f1523;color:#e9eefb;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center"><div style="padding:24px">' +
+      '<h1 style="margin:0 0 18px">Mensagem no Klap</h1><a href="klap://msg/' + ml[1] + '/' + ml[2] + '" style="background:#6757f0;color:#fff;padding:13px 26px;border-radius:12px;text-decoration:none;font-weight:600;display:inline-block">Abrir no Klap</a></div></body>');
+  }
   const m = /^\/([abs])\/(\d+)/.exec(req.url || "");
   if (m) {
     try {
@@ -832,5 +934,5 @@ wss.on("connection", (ws, req) => {
 });
 setInterval(() => {
   for (const ws of conns.keys()) { if (ws.isAlive === false) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
-}, 30000);
+}, 15000);
 srv.listen(process.env.PORT || 3000, () => console.log("Klap ativo"));

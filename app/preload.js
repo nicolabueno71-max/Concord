@@ -16,5 +16,7 @@ contextBridge.exposeInMainWorld("host", {
   isMax: () => ipcRenderer.invoke("win-ismax"),
   onWinState: cb => ipcRenderer.on("win-state", (e, d) => cb(d)),
   onOvToggle: cb => ipcRenderer.on("ov-toggle", (e, d) => cb(d)),
-  onDeepLink: cb => ipcRenderer.on("deeplink", (e, u) => cb(u))
+  onDeepLink: cb => ipcRenderer.on("deeplink", (e, u) => cb(u)),
+  setBg: v => ipcRenderer.send("set-bg", !!v),
+  quit: () => ipcRenderer.send("quit-app")
 });
