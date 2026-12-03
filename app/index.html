@@ -2340,5 +2340,75 @@ document.querySelectorAll(".cfgtab[data-tab]").forEach(b=>{b.onclick=()=>{cfgTab
 $("cfgProfile").onclick=()=>{$("cfg").hidden=true;openPedit();};
 $("cfgOut").onclick=()=>{$("bOut").click();};
 
+
+/* ================= atualização do app Android ================= */
+const KV=window.KLAP_VERSION||"",KR=window.KLAP_REPO||"";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const vnum=v=>String(v||"").replace(/^v/,"").split(".").map(x=>parseInt(x,10)||0);
+function vnewer(a,b){const x=vnum(a),y=vnum(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);}return false;}
+let pendingInstall=false,lastUpdChk=Date.now();
+async function appCheck(ms){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||10000);
+  try{
+    const r=await fetch("https://api.github.com/repos/"+KR+"/releases/latest",{headers:{Accept:"application/vnd.github+json"},cache:"no-store",signal:ac.signal});
+    if(!r.ok)throw new Error("o GitHub respondeu "+r.status);
+    const j=await r.json(),tag=String(j.tag_name||"").replace(/^v/,""),as=(j.assets||[]).find(a=>/\.apk$/i.test(a.name));
+    return {latest:tag,url:as?as.browser_download_url:null,size:as?as.size:0,newer:vnewer(tag,KV)};
+  }finally{clearTimeout(t);}
+}
+async function appDownloadInstall(u,onPct){
+  await native("updStart",{url:u.url,size:u.size||0});
+  for(let i=0;i<1500;i++){
+    await sleep(400);const p=await native("updProgress");
+    if(!p)throw new Error("o app não respondeu");
+    if(onPct)onPct(p.pct||0);
+    if(p.state==="error")throw new Error(p.err||"falha no download");
+    if(p.state==="ready")break;
+    if(i===1499)throw new Error("o download demorou demais");
+  }
+  return appInstall();
+}
+async function appInstall(){
+  const r=await native("updInstall");
+  if(r&&r.needPerm){pendingInstall=true;say("Para instalar a atualização, ative “Permitir desta fonte” para o Klap na tela que vai abrir e depois volte ao Klap.");}
+  else pendingInstall=false;
+  return r;
+}
+if(isApp&&KV&&KR){
+  /* ao abrir o app: procura, baixa e abre o instalador antes de entrar */
+  {const bar=$("bootBar"),fill=$("bootFill"),txt=$("bootT");
+   updWait=true;txt.textContent="Procurando atualizações…";bootRefresh();
+   (async()=>{
+     try{
+       const u=await appCheck(8000);lastUpdChk=Date.now();
+       if(u.newer&&u.url){
+         updBusy=true;bar.classList.add("det");fill.style.width="8%";
+         txt.textContent="Baixando a versão "+u.latest+"…";
+         await appDownloadInstall(u,pct=>{fill.style.width=Math.max(8,pct)+"%";txt.textContent="Baixando a versão "+u.latest+" — "+pct+"%";});
+         txt.textContent="Abrindo o instalador…";await sleep(600);
+       }
+     }catch(e){console.warn("atualização:",e);}
+     finally{updWait=false;updBusy=false;startPhase=false;bootRefresh();}
+   })();}
+  /* botão em Ajustes > Conta e atualizações */
+  $("updBox").hidden=false;{const info=$("updInfo");info.textContent="Versão instalada: "+KV;
+    $("updBtn").onclick=async()=>{info.textContent="Procurando atualizações…";
+      try{const u=await appCheck(10000);lastUpdChk=Date.now();
+        if(!u.newer){info.textContent="Você está na versão mais recente ("+KV+").";return;}
+        if(!u.url){info.textContent="A versão "+u.latest+" ainda está sendo preparada. Tente de novo em alguns minutos.";return;}
+        await appDownloadInstall(u,p=>{info.textContent="Baixando a versão "+u.latest+" — "+p+"%";});
+        info.textContent="Instalador aberto: toque em Instalar.";
+      }catch(e){info.textContent="Não consegui atualizar: "+(e&&e.message?e.message:e);}};}
+  /* ao voltar para o app */
+  document.addEventListener("visibilitychange",async()=>{
+    if(document.hidden)return;
+    if(pendingInstall){try{await appInstall();}catch(e){}return;}
+    if(Date.now()-lastUpdChk<3600000)return;lastUpdChk=Date.now();
+    try{const u=await appCheck(8000);
+      if(u.newer&&u.url&&confirm("Nova versão "+u.latest+" do Klap disponível. Atualizar agora?")){
+        await appDownloadInstall(u,p=>toast("Baixando a atualização — "+p+"%"));}
+    }catch(e){}
+  });
+}
 </script>
 </body></html>

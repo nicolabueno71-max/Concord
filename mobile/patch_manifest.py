@@ -10,7 +10,7 @@ p = "android/app/src/main/AndroidManifest.xml"
 s = open(p, encoding="utf-8").read()
 perms = ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "INTERNET", "CAMERA", "FOREGROUND_SERVICE",
          "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK",
-         "SYSTEM_ALERT_WINDOW", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "READ_MEDIA_VISUAL_USER_SELECTED"]
+         "SYSTEM_ALERT_WINDOW", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "READ_MEDIA_VISUAL_USER_SELECTED", "REQUEST_INSTALL_PACKAGES"]
 add = "".join('<uses-permission android:name="android.permission.%s" />\n    ' % x
               for x in perms if ("android.permission." + x) not in s)
 if "READ_EXTERNAL_STORAGE" not in s:
@@ -26,7 +26,30 @@ if "KlapService" not in s:
     s = s.replace("</application>",
         '<service android:name=".KlapService" android:exported="false" '
         'android:foregroundServiceType="microphone|mediaPlayback" />\n    </application>', 1)
+if "KlapFileProvider" not in s:
+    s = s.replace("</application>",
+        '<provider android:name=".KlapFileProvider" android:authorities="${applicationId}.klapfp" android:exported="false" android:grantUriPermissions="true">'
+        '<meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/klap_paths" /></provider>\n    </application>', 1)
 open(p, "w", encoding="utf-8").write(s)
+os.makedirs("android/app/src/main/res/xml", exist_ok=True)
+open("android/app/src/main/res/xml/klap_paths.xml", "w", encoding="utf-8").write(
+    '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <external-files-path name="updates" path="updates/" />\n</paths>\n')
+
+# ---- assinatura fixa + versão do APK (sem isso o Android recusa atualizar por cima) ----
+import re
+gp = "android/app/build.gradle"
+g = open(gp, encoding="utf-8").read()
+if "klap.keystore" not in g:
+    g = g.replace("android {", 'android {\n    signingConfigs {\n        debug {\n            storeFile file("../../klap.keystore")\n'
+                  '            storePassword "klapklap"\n            keyAlias "klap"\n            keyPassword "klapklap"\n        }\n    }', 1)
+KV = os.environ.get("KLAP_V", "")
+mm = re.match(r"^(\d+)\.(\d+)\.(\d+)", KV)
+if mm:
+    code = int(mm.group(1)) * 10000000 + int(mm.group(2)) * 100000 + min(int(mm.group(3)), 99999)
+    g = re.sub(r"versionCode\s+\d+", "versionCode %d" % code, g, 1)
+    g = re.sub(r'versionName\s+"[^"]*"', 'versionName "%s"' % KV, g, 1)
+    print("versao do APK:", KV, code)
+open(gp, "w", encoding="utf-8").write(g)
 
 # ---- Java ----
 SERVICE = '''package __PKG__;
@@ -275,7 +298,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.core.content.FileProvider;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -395,6 +421,92 @@ public class KlapPlugin extends Plugin {
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
             dm.enqueue(r);
             call.resolve();
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()));
+        }
+    }
+
+    /* ---------- atualização do app (baixa o APK da release e abre o instalador) ---------- */
+    static volatile String updState = "idle";
+    static volatile int updPct = 0;
+    static volatile String updErr = "";
+
+    @PluginMethod
+    public void updStart(final PluginCall call) {
+        final String url = call.getString("url", "");
+        final int expect = call.getInt("size", 0);
+        if ("downloading".equals(updState)) { call.resolve(); return; }
+        updState = "downloading"; updPct = 0; updErr = "";
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    File dir = getContext().getExternalFilesDir("updates");
+                    if (dir == null) throw new Exception("sem armazenamento");
+                    dir.mkdirs();
+                    File f = new File(dir, "klap-update.apk");
+                    if (f.exists()) f.delete();
+                    HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+                    h.setConnectTimeout(20000);
+                    h.setReadTimeout(30000);
+                    h.setInstanceFollowRedirects(true);
+                    int code = h.getResponseCode();
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    int total = h.getContentLength();
+                    if (total <= 0) total = expect;
+                    InputStream in = h.getInputStream();
+                    FileOutputStream out = new FileOutputStream(f);
+                    byte[] buf = new byte[32768];
+                    int r;
+                    long got = 0;
+                    while ((r = in.read(buf)) > 0) {
+                        out.write(buf, 0, r);
+                        got += r;
+                        if (total > 0) updPct = (int) (got * 100 / total);
+                    }
+                    out.close();
+                    in.close();
+                    if (total > 0 && got < total) throw new Exception("download incompleto");
+                    updPct = 100;
+                    updState = "ready";
+                } catch (Exception e) {
+                    updErr = String.valueOf(e.getMessage());
+                    updState = "error";
+                }
+            }
+        }).start();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void updProgress(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("state", updState);
+        o.put("pct", updPct);
+        o.put("err", updErr);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void updInstall(PluginCall call) {
+        try {
+            Context c = getContext();
+            JSObject o = new JSObject();
+            if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
+                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(s);
+                o.put("needPerm", true);
+                call.resolve(o);
+                return;
+            }
+            File f = new File(c.getExternalFilesDir("updates"), "klap-update.apk");
+            Uri u = FileProvider.getUriForFile(c, c.getPackageName() + ".klapfp", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(u, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            o.put("ok", true);
+            call.resolve(o);
         } catch (Exception e) {
             call.reject(String.valueOf(e.getMessage()));
         }
@@ -638,7 +750,14 @@ public class MainActivity extends BridgeActivity {
     }
 }
 '''
-for name, src in (("KlapService.java", SERVICE), ("KlapPlugin.java", PLUGIN), ("MainActivity.java", ACTIVITY)):
+FP = """package __PKG__;
+
+import androidx.core.content.FileProvider;
+
+public class KlapFileProvider extends FileProvider {
+}
+"""
+for name, src in (("KlapFileProvider.java", FP), ("KlapService.java", SERVICE), ("KlapPlugin.java", PLUGIN), ("MainActivity.java", ACTIVITY)):
     open(os.path.join(base, name), "w", encoding="utf-8").write(src.replace("__PKG__", PKG))
 print("android ok:", PKG)
 

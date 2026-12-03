@@ -65,3 +65,12 @@ NOVIDADES DESTA REVISAO
   Fechar o app ou sair da conta derruba da call e marca offline.
   Supressor de ruido: Ajustes > Voz e video > Supressor (Suave, Forte, Maximo).
   IMPORTANTE: atualize o servidor (Render) junto com o app: o servidor ganhou reacoes, edicao e fixar.
+
+ATUALIZACAO AUTOMATICA DO CELULAR (Android)
+  A cada push, o build gera o APK e anexa na release do GitHub (Klap-2.6.N.apk), na mesma versao do Windows.
+  Ao abrir, o app procura versao nova na release; se houver, baixa e abre o instalador do Android
+  (so tocar em "Instalar"). Tambem ha o botao em Ajustes > Conta e atualizacoes.
+  PRIMEIRA VEZ (so uma vez): o APK antigo foi assinado com outra chave. Desinstale o Klap do celular
+  e instale o APK novo (aba Actions > Klap-Android, ou a release). Dai em diante atualiza por cima.
+  Na primeira atualizacao o Android pede "Permitir desta fonte": ative e volte ao Klap.
+  O arquivo mobile/klap.keystore (chave de assinatura) PRECISA continuar no repositorio e nao pode mudar.
